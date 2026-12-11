@@ -121,3 +121,15 @@ app.*.symbols
 !**/ios/**/default.perspectivev3
 !/packages/flutter_tools/test/data/dart_dependencies_test/**/.packages
 !/dev/ci/**/Gemfile.lock
+
+# Local secrets / dart-define config (never commit)
+env.local.json
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+
+# IDE files
+.idea/
+*.iml
+
+# Keep pubspec.lock tracked for reproducible builds (PRD Section 9.7)
+!pubspec.lock
