@@ -2,7 +2,22 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_endpoints.dart';
 import '../../../../core/network/dio_provider.dart';
+import '../../../../core/utils/geo_utils.dart';
 import '../../domain/entities/hazard_entities.dart';
+
+enum HazardSourceMode {
+  backendLive,
+  backendSimulation,
+  magmaProxy,
+  localReference;
+
+  String get label => switch (this) {
+        HazardSourceMode.backendLive => 'Live Backend MAGMA',
+        HazardSourceMode.backendSimulation => 'Simulasi Backend (Seed)',
+        HazardSourceMode.magmaProxy => 'Live Proxy MAGMA',
+        HazardSourceMode.localReference => 'Data Referensi Lokal',
+      };
+}
 
 class HazardSnapshot {
   const HazardSnapshot({
@@ -10,29 +25,46 @@ class HazardSnapshot {
     required this.earthquakes,
     required this.groundMovements,
     required this.fetchedAt,
-    required this.isLiveProxy,
+    required this.sourceMode,
+    this.isStale = false,
   });
 
   final List<VolcanoInfo> volcanoes;
   final List<EarthquakeInfo> earthquakes;
   final List<GroundMovementInfo> groundMovements;
   final DateTime fetchedAt;
-  final bool isLiveProxy;
+  final HazardSourceMode sourceMode;
+  final bool isStale;
 }
 
 class HazardInfoRepository {
-  HazardInfoRepository(this._proxyDio);
+  HazardInfoRepository({
+    required Dio backendDio,
+    Dio? proxyDio,
+  })  : _backendDio = backendDio,
+        _proxyDio = proxyDio;
+
+  final Dio _backendDio;
   final Dio? _proxyDio;
 
-  Future<HazardSnapshot> fetchHazards() async {
+  /// Mengambil feed kebencanaan dengan urutan prioritas:
+  /// 1) Backend Find My CUAK Sprint 3–4 (`/api/v1/hazards/{volcanoes,earthquakes,ground-movements}`) saat login live.
+  /// 2) Proxy MAGMA opsional (`MAGMA_PROXY_BASE_URL`).
+  /// 3) Dataset referensi PVMBG lokal saat offline / Mode Preview.
+  Future<HazardSnapshot> fetchHazards({required bool useLiveBackend}) async {
+    if (useLiveBackend) {
+      final fromBackend = await _fetchFromCuakBackend();
+      if (fromBackend != null) return fromBackend;
+    }
+
     if (_proxyDio != null) {
       try {
         final results = await Future.wait([
           _proxyDio.get<dynamic>(ApiEndpoints.proxyVolcanoList),
           _proxyDio.get<dynamic>(ApiEndpoints.proxyEarthquakeList),
         ]);
-        final volcanoes = _parseVolcanoes(results[0].data);
-        final earthquakes = _parseEarthquakes(results[1].data);
+        final volcanoes = _parseProxyVolcanoes(results[0].data);
+        final earthquakes = _parseProxyEarthquakes(results[1].data);
         if (volcanoes.isNotEmpty || earthquakes.isNotEmpty) {
           return HazardSnapshot(
             volcanoes: volcanoes.isNotEmpty ? volcanoes : _fallbackVolcanoes(),
@@ -40,7 +72,7 @@ class HazardInfoRepository {
                 earthquakes.isNotEmpty ? earthquakes : _fallbackEarthquakes(),
             groundMovements: _fallbackGroundMovements(),
             fetchedAt: DateTime.now(),
-            isLiveProxy: true,
+            sourceMode: HazardSourceMode.magmaProxy,
           );
         }
       } catch (_) {
@@ -53,11 +85,172 @@ class HazardInfoRepository {
       earthquakes: _fallbackEarthquakes(),
       groundMovements: _fallbackGroundMovements(),
       fetchedAt: DateTime.now(),
-      isLiveProxy: false,
+      sourceMode: HazardSourceMode.localReference,
     );
   }
 
-  List<VolcanoInfo> _parseVolcanoes(dynamic raw) {
+  /// Parsing sesuai persis kontrak `domain/dto/hazard_dto.go` di `magma-apps-be`:
+  /// `{ request_id, payload: { feed, source, data_mode, status, stale, fetched_at, coverage, items: [...] } }`
+  Future<HazardSnapshot?> _fetchFromCuakBackend() async {
+    try {
+      final responses = await Future.wait([
+        _backendDio.get<Map<String, dynamic>>(ApiEndpoints.hazardsVolcanoes),
+        _backendDio.get<Map<String, dynamic>>(ApiEndpoints.hazardsEarthquakes),
+        _backendDio.get<Map<String, dynamic>>(ApiEndpoints.hazardsGroundMovements),
+      ]);
+
+      final volPayload = _extractPayload(responses[0].data);
+      final eqPayload = _extractPayload(responses[1].data);
+      final gmPayload = _extractPayload(responses[2].data);
+
+      final volcanoes = _parseBackendVolcanoes(volPayload);
+      final earthquakes = _parseBackendEarthquakes(eqPayload);
+      final groundMovements = _parseBackendGroundMovements(gmPayload);
+
+      final anyData = volcanoes.isNotEmpty ||
+          earthquakes.isNotEmpty ||
+          groundMovements.isNotEmpty;
+      if (!anyData) return null;
+
+      final isSimulation = [volPayload, eqPayload, gmPayload]
+          .any((p) => p?['data_mode']?.toString() == 'simulation');
+      final isStale = [volPayload, eqPayload, gmPayload]
+          .any((p) => p?['stale'] == true);
+
+      final fetchedAtRaw = volPayload?['fetched_at'] ??
+          eqPayload?['fetched_at'] ??
+          gmPayload?['fetched_at'];
+      final fetchedAt = fetchedAtRaw != null
+          ? (DateTime.tryParse(fetchedAtRaw.toString()) ?? DateTime.now())
+          : DateTime.now();
+
+      return HazardSnapshot(
+        volcanoes: volcanoes,
+        earthquakes: earthquakes,
+        groundMovements: groundMovements,
+        fetchedAt: fetchedAt,
+        sourceMode: isSimulation
+            ? HazardSourceMode.backendSimulation
+            : HazardSourceMode.backendLive,
+        isStale: isStale,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic>? _extractPayload(Map<String, dynamic>? root) {
+    if (root == null) return null;
+    final payload = root['payload'];
+    return payload is Map<String, dynamic> ? payload : null;
+  }
+
+  List<VolcanoInfo> _parseBackendVolcanoes(Map<String, dynamic>? payload) {
+    final items = payload?['items'];
+    if (items is! List) return const [];
+    final mode = payload?['data_mode']?.toString() ?? 'live';
+    final fetchedRaw = payload?['fetched_at']?.toString();
+    final fetchedAt = fetchedRaw != null ? DateTime.tryParse(fetchedRaw) : null;
+
+    return items.whereType<Map>().map((raw) {
+      final m = Map<String, dynamic>.from(raw);
+      final lat = (m['lat'] as num?)?.toDouble();
+      final lng = (m['lng'] as num?)?.toDouble();
+      if (lat == null || lng == null) return null;
+      final level = (m['level'] as num?)?.toInt() ?? 1;
+      return VolcanoInfo(
+        code: m['id']?.toString() ?? 'UNK',
+        name: m['title']?.toString() ?? 'Gunung Api',
+        province: mode == 'simulation' ? 'Wilayah Simulasi BE' : 'Indonesia (MAGMA)',
+        kabupaten: 'Sinkronisasi Backend CUAK',
+        lat: lat,
+        lng: lng,
+        elevationM: 0,
+        statusLevel: level,
+        varSummary: mode == 'simulation'
+            ? 'Snapshot simulasi gunung api dari database backend (seed-demo).'
+            : 'Data aktivitas gunung api resmi yang disinkronkan oleh worker backend dari MAGMA PVMBG.',
+        recommendation:
+            'Ikuti rekomendasi radius bahaya resmi PVMBG dan pastikan status anggota keluarga di sekitar gunung.',
+        updatedAtLabel: fetchedAt != null
+            ? 'BE MAGMA · ${GeoUtils.formatRelativeTime(fetchedAt)}'
+            : 'BE MAGMA',
+      );
+    }).whereType<VolcanoInfo>().toList();
+  }
+
+  List<EarthquakeInfo> _parseBackendEarthquakes(Map<String, dynamic>? payload) {
+    final items = payload?['items'];
+    if (items is! List) return const [];
+
+    return items.whereType<Map>().map((raw) {
+      final m = Map<String, dynamic>.from(raw);
+      final lat = (m['lat'] as num?)?.toDouble();
+      final lng = (m['lng'] as num?)?.toDouble();
+      if (lat == null || lng == null) return null;
+      final occurredRaw = m['occurred_at']?.toString();
+      final occurredAt =
+          occurredRaw != null ? DateTime.tryParse(occurredRaw) : null;
+      final tsunami = m['tsunami'] == true;
+      return EarthquakeInfo(
+        id: m['id']?.toString() ?? 'eq',
+        title: m['title']?.toString() ?? 'Kajian Gempa Bumi MAGMA',
+        magnitude: (m['magnitude'] as num?)?.toDouble() ?? 5.0,
+        depthKm: 10,
+        lat: lat,
+        lng: lng,
+        location: '${lat.toStringAsFixed(3)}, ${lng.toStringAsFixed(3)}',
+        intensityMmi: 'Lihat kajian PVMBG',
+        tsunamiPotential: tsunami,
+        recommendation: tsunami
+            ? 'BERPOTENSI TSUNAMI — Segera jauhi pantai dan menuju tempat tinggi (>20 m)!'
+            : 'Tidak berpotensi tsunami. Tetap waspada gempa susulan dan konfirmasi status SAYA AMAN.',
+        datetimeWib: occurredAt != null
+            ? GeoUtils.formatRelativeTime(occurredAt)
+            : 'Terkini (BE)',
+      );
+    }).whereType<EarthquakeInfo>().toList();
+  }
+
+  List<GroundMovementInfo> _parseBackendGroundMovements(
+    Map<String, dynamic>? payload,
+  ) {
+    final items = payload?['items'];
+    if (items is! List) return const [];
+
+    return items.whereType<Map>().map((raw) {
+      final m = Map<String, dynamic>.from(raw);
+      final lat = (m['lat'] as num?)?.toDouble();
+      final lng = (m['lng'] as num?)?.toDouble();
+      final occurredRaw = m['occurred_at']?.toString();
+      final occurredAt =
+          occurredRaw != null ? DateTime.tryParse(occurredRaw) : null;
+      return GroundMovementInfo(
+        id: m['id']?.toString() ?? 'gm',
+        title: m['title']?.toString() ?? 'Tanggapan Gerakan Tanah',
+        province: payload?['data_mode']?.toString() == 'simulation'
+            ? 'Wilayah Simulasi BE'
+            : 'Indonesia',
+        city: lat != null && lng != null
+            ? '${lat.toStringAsFixed(3)}, ${lng.toStringAsFixed(3)}'
+            : 'Ringkasan Tanpa Koordinat',
+        district: 'MAGMA PVMBG',
+        lat: lat,
+        lng: lng,
+        vulnerability: 'Waspada',
+        description: lat != null && lng != null
+            ? 'Kejadian gerakan tanah terdeteksi dari feed backend MAGMA Indonesia.'
+            : 'Laporan gerakan tanah ringkasan (tanpa koordinat titik spesifik) dari backend MAGMA.',
+        recommendation:
+            'Waspadai retakan tanah dan jauhi lereng curam saat hujan deras berlangsung lebih dari 2 jam.',
+        datetimeLabel: occurredAt != null
+            ? GeoUtils.formatRelativeTime(occurredAt)
+            : 'Terkini (BE)',
+      );
+    }).toList();
+  }
+
+  List<VolcanoInfo> _parseProxyVolcanoes(dynamic raw) {
     final list = raw is List
         ? raw
         : (raw is Map && raw['data'] is List ? raw['data'] as List : const []);
@@ -81,7 +274,7 @@ class HazardInfoRepository {
     }).where((v) => v.lat != 0 && v.lng != 0).toList();
   }
 
-  List<EarthquakeInfo> _parseEarthquakes(dynamic raw) {
+  List<EarthquakeInfo> _parseProxyEarthquakes(dynamic raw) {
     final list = raw is List
         ? raw
         : (raw is Map && raw['data'] is List ? raw['data'] as List : const []);
@@ -207,5 +400,8 @@ class HazardInfoRepository {
 }
 
 final hazardInfoRepositoryProvider = Provider<HazardInfoRepository>((ref) {
-  return HazardInfoRepository(ref.watch(magmaProxyDioProvider));
+  return HazardInfoRepository(
+    backendDio: ref.watch(backendDioProvider),
+    proxyDio: ref.watch(magmaProxyDioProvider),
+  );
 });

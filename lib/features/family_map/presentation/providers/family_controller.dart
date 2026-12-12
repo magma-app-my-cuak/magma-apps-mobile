@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/location/device_location_service.dart';
+import '../../../../core/notifications/notification_service.dart';
 import '../../../../core/storage/local_cache_service.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../geohazard/data/repositories/geohazard_repository_impl.dart';
@@ -168,8 +170,33 @@ class FamilyController extends Notifier<FamilyWorkspaceState> {
     });
     ref.onDispose(sub.cancel);
 
-    // Jadwalkan sinkronisasi awal jika sesi live backend aktif.
-    Future.microtask(refreshFromBackend);
+    // Auto-polling adaptif untuk sinkronisasi 2 HP real-time (PRD Section 10.2: 30 dtk normal, 10 dtk saat SOS).
+    Timer? pollingTimer;
+    void schedulePoll() {
+      pollingTimer?.cancel();
+      final hasActiveSos = state.members.any((m) => m.sosActive);
+      final interval = Duration(seconds: hasActiveSos ? 10 : 30);
+      pollingTimer = Timer(interval, () async {
+        if (_isLiveBackend && state.isOnline && !state.lowSignalMode) {
+          await refreshFromBackend(silent: true);
+        }
+        schedulePoll();
+      });
+    }
+
+    // Re-sync otomatis saat status login berubah (mis. baru saja login live ke BE).
+    ref.listen(authControllerProvider, (_, next) {
+      if (next.valueOrNull != null && !next.valueOrNull!.isOfflinePreview) {
+        refreshFromBackend();
+      }
+    });
+
+    // Jadwalkan sinkronisasi awal & mulai timer polling.
+    Future.microtask(() async {
+      await refreshFromBackend();
+      schedulePoll();
+    });
+    ref.onDispose(() => pollingTimer?.cancel());
 
     return FamilyWorkspaceState(
       groups: groups,
@@ -209,13 +236,15 @@ class FamilyController extends Notifier<FamilyWorkspaceState> {
     state = state.copyWith(lowSignalMode: enabled);
   }
 
-  Future<void> refreshFromBackend() async {
+  Future<void> refreshFromBackend({bool silent = false}) async {
     if (!_isLiveBackend) {
       state = state.copyWith(lastUpdatedAt: DateTime.now(), isSyncing: false);
       return;
     }
 
-    state = state.copyWith(isSyncing: true, clearBanner: true);
+    if (!silent) {
+      state = state.copyWith(isSyncing: true, clearBanner: true);
+    }
     final remote = ref.read(backendFamilyRemoteDataSourceProvider);
     try {
       final groups = await remote.listFamilies();
@@ -223,19 +252,56 @@ class FamilyController extends Notifier<FamilyWorkspaceState> {
         final activeId = groups.any((g) => g.id == state.activeGroupId)
             ? state.activeGroupId
             : groups.first.id;
-        final members = await remote.getFamilyMap(activeId);
+        final fetchedMembers = await remote.getFamilyMap(activeId);
+        // Pertahankan hasil geohazard cache sebelumnya bila koordinat anggota tidak berubah.
+        final prevById = {for (final m in state.members) m.userId: m};
+        final mergedMembers = fetchedMembers.map((m) {
+          final prev = prevById[m.userId];
+          if (prev?.geohazard != null &&
+              prev?.lat == m.lat &&
+              prev?.lng == m.lng) {
+            return m.copyWith(geohazard: prev!.geohazard);
+          }
+          return m;
+        }).toList();
+
         state = state.copyWith(
           groups: groups,
           activeGroupId: activeId,
-          members: members.isNotEmpty ? members : state.members,
+          members: mergedMembers.isNotEmpty ? mergedMembers : state.members,
           lastUpdatedAt: DateTime.now(),
           isSyncing: false,
           isOnline: true,
+          clearBanner: true,
         );
+
+        // Deteksi SOS baru dari anggota lain di server → bunyikan notifikasi Darurat Keluarga!
+        for (final m in mergedMembers) {
+          final wasSos = prevById[m.userId]?.sosActive ?? false;
+          if (m.sosActive && !wasSos) {
+            unawaited(
+              ref.read(notificationServiceProvider).showSosNotification(
+                    title: '🚨 SOS DARURAT: ${m.displayName}',
+                    body:
+                        '${m.displayName} mengaktifkan SOS di ${m.locationLabel ?? "lokasi terakhir"}. Buka peta segera!',
+                  ),
+            );
+          }
+        }
+
+        // Otomatis cek /public/geohazard/my-location untuk anggota BE yang belum punya analisis (PRD F-03).
+        for (final m in mergedMembers) {
+          if (m.hasCoordinates && m.geohazard == null) {
+            unawaited(refreshMemberGeohazard(m.userId));
+          }
+        }
       } else {
         state = state.copyWith(
           lastUpdatedAt: DateTime.now(),
           isSyncing: false,
+          isOnline: true,
+          statusBannerMessage:
+              'Terhubung ke server live. Akun ini belum terdaftar di grup server — menampilkan grup contoh.',
         );
       }
       await flushOfflineQueue();
@@ -243,7 +309,7 @@ class FamilyController extends Notifier<FamilyWorkspaceState> {
       state = state.copyWith(
         isSyncing: false,
         statusBannerMessage:
-            'Backend tidak terjangkau — menampilkan data terakhir dari cache.',
+            'Server sedang tidak terjangkau — menampilkan data terakhir dari cache.',
       );
     }
   }
@@ -414,6 +480,13 @@ class FamilyController extends Notifier<FamilyWorkspaceState> {
       selectedMemberId: currentUser?.userId,
     );
     await _persistTimeline(updatedTimeline);
+    unawaited(
+      ref.read(notificationServiceProvider).showSosNotification(
+            title: '🚨 SOS Aktif — ${state.activeGroup.name}',
+            body:
+                'Sinyal darurat dan koordinat GPS Anda telah dikirim ke keluarga.',
+          ),
+    );
 
     return queuedOffline
         ? 'Sinyal lemah — SOS masuk antrean otomatis. Anda juga bisa kirim Fallback SMS.'
@@ -535,6 +608,14 @@ class FamilyController extends Notifier<FamilyWorkspaceState> {
       lastUpdatedAt: DateTime.now(),
       selectedMemberId: currentUser?.userId,
     );
+    if (assessment != null && assessment.isInHazardZone) {
+      unawaited(
+        ref.read(notificationServiceProvider).showHazardAlertNotification(
+              title: '⚠️ Anda Berada di Zona Rawan Geologi',
+              body: '${assessment.areaLabel}: ${assessment.humanSummary}',
+            ),
+      );
+    }
     return assessment != null
         ? 'GPS diperbarui (${assessment.areaLabel}) · ${assessment.humanSummary}'
         : 'GPS diperbarui (${gps.lat.toStringAsFixed(4)}, ${gps.lng.toStringAsFixed(4)})';

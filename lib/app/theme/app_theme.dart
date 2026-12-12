@@ -60,10 +60,15 @@ class AppTheme {
     );
   }
 
+  static String? get primaryFontFamily =>
+      GoogleFonts.plusJakartaSans().fontFamily;
+
   static ThemeData get light {
+    final fontFamily = primaryFontFamily;
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamily: fontFamily,
       colorScheme: ColorScheme.fromSeed(
         seedColor: CuakColors.primary,
         brightness: Brightness.light,
@@ -79,6 +84,8 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: _buildTextTheme(base.textTheme, CuakColors.obsidian),
+      primaryTextTheme:
+          _buildTextTheme(base.primaryTextTheme, CuakColors.obsidian),
       appBarTheme: const AppBarTheme(
         backgroundColor: CuakColors.surface,
         foregroundColor: CuakColors.navy,
@@ -107,7 +114,10 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -118,7 +128,10 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -143,7 +156,7 @@ class AppTheme {
         indicatorColor: CuakColors.primarySoft,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
-          return TextStyle(
+          return GoogleFonts.plusJakartaSans(
             fontSize: 11.5,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             color: selected ? CuakColors.primaryStrong : CuakColors.muted,
@@ -160,9 +173,11 @@ class AppTheme {
   }
 
   static ThemeData get dark {
+    final fontFamily = primaryFontFamily;
     final base = ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: fontFamily,
       colorScheme: ColorScheme.fromSeed(
         seedColor: CuakColors.primary,
         brightness: Brightness.dark,
@@ -176,6 +191,8 @@ class AppTheme {
 
     return base.copyWith(
       textTheme: _buildTextTheme(base.textTheme, const Color(0xFFF1F5F9)),
+      primaryTextTheme:
+          _buildTextTheme(base.primaryTextTheme, const Color(0xFFF1F5F9)),
       appBarTheme: const AppBarTheme(
         backgroundColor: CuakColors.darkSurface,
         foregroundColor: Color(0xFFF8FAFC),

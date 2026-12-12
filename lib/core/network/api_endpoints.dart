@@ -12,6 +12,11 @@ class ApiEndpoints {
   static String familySos(String familyId) => '/api/v1/families/$familyId/sos';
   static String resolveSos(String sosId) => '/api/v1/sos/$sosId/resolve';
 
+  // ================= BACKEND HAZARD FEEDS (Sprint 3–4, MobileBearer) =================
+  static const String hazardsVolcanoes = '/api/v1/hazards/volcanoes';
+  static const String hazardsEarthquakes = '/api/v1/hazards/earthquakes';
+  static const String hazardsGroundMovements = '/api/v1/hazards/ground-movements';
+
   // ================= MAGMA INDONESIA PUBLIK (TANPA TOKEN) =================
   static const String geohazardMyLocation = '/public/geohazard/my-location';
 

@@ -74,8 +74,8 @@ class GroundMovementInfo {
     required this.province,
     required this.city,
     required this.district,
-    required this.lat,
-    required this.lng,
+    this.lat,
+    this.lng,
     required this.vulnerability,
     required this.description,
     required this.recommendation,
@@ -87,10 +87,12 @@ class GroundMovementInfo {
   final String province;
   final String city;
   final String district;
-  final double lat;
-  final double lng;
+  final double? lat;
+  final double? lng;
   final String vulnerability;
   final String description;
   final String recommendation;
   final String datetimeLabel;
+
+  bool get hasCoordinates => lat != null && lng != null;
 }

@@ -2,10 +2,10 @@ class AppConfig {
   const AppConfig._();
 
   /// Base URL Backend Find My CUAK (Go Fiber v3).
-  /// Override via: --dart-define=BACKEND_API_URL=https://api.cuak.id
+  /// Override via: --dart-define=BACKEND_API_URL=http://10.0.2.2:8080
   static const String backendApiUrl = String.fromEnvironment(
     'BACKEND_API_URL',
-    defaultValue: 'http://10.0.2.2:8080',
+    defaultValue: 'https://dolpin-fourthree.bccdev.id',
   );
 
   /// Base URL MAGMA Indonesia publik (tanpa token: my-location & WMS).

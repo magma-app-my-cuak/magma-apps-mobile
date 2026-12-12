@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/notifications/notification_service.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../family_map/domain/entities/family_entities.dart';
 import '../../../family_map/presentation/providers/family_controller.dart';
@@ -324,6 +325,93 @@ class FamilyCirclePage extends ConsumerWidget {
                   },
                 );
               }).toList(),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+          // ================= NOTIFIKASI & FCM (PRD FR-04.4) =================
+          const Text(
+            'Notifikasi & Push FCM',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '3 Channel Aktif: Darurat Keluarga (SOS) · Peringatan Bencana (MAGMA) · Informasi',
+                    style: TextStyle(fontSize: 12, color: CuakColors.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await ref
+                              .read(notificationServiceProvider)
+                              .showSosNotification(
+                                title: '🚨 Uji Darurat SOS Keluarga',
+                                body:
+                                    'Raka membutuhkan bantuan di Kaliurang (6,2 km G. Merapi).',
+                              );
+                        },
+                        icon: const Icon(Icons.sos_rounded,
+                            size: 16, color: CuakColors.sos),
+                        label: const Text('Uji Notif SOS'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await ref
+                              .read(notificationServiceProvider)
+                              .showHazardAlertNotification(
+                                title: '⚠️ Peringatan MAGMA: G. Merapi Siaga',
+                                body:
+                                    'Rekomendasi PVMBG: jauhi radius 7 km sektor selatan–barat daya.',
+                              );
+                        },
+                        icon: const Icon(Icons.notifications_active_rounded,
+                            size: 16, color: CuakColors.primaryStrong),
+                        label: const Text('Uji Notif Bencana'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final token = await ref
+                              .read(notificationServiceProvider)
+                              .refreshFcmToken();
+                          if (!context.mounted) return;
+                          if (token == null || token.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'Token FCM belum tersedia (pastikan google-services.json terpasang & terhubung internet).',
+                                ),
+                              ),
+                            );
+                          } else {
+                            await Clipboard.setData(ClipboardData(text: token));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Token FCM disalin! Bisa dites lewat Firebase Console → Messaging.',
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.copy_rounded, size: 16),
+                        label: const Text('Salin Token FCM'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
 

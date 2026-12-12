@@ -142,7 +142,7 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        'Sumber: MAGMA Indonesia, PVMBG – Kementerian ESDM · ${snapshot.isLiveProxy ? "Live Proxy" : "Data Referensi"} (${GeoUtils.formatRelativeTime(snapshot.fetchedAt)})',
+                        'Sumber: MAGMA Indonesia, PVMBG – Kementerian ESDM · ${snapshot.sourceMode.label}${snapshot.isStale ? " (Basi/Stale)" : ""} (${GeoUtils.formatRelativeTime(snapshot.fetchedAt)})',
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: CuakColors.muted,
@@ -212,7 +212,9 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: _GroundMovementCard(
                       item: gm,
-                      nearestFamilyLabel: nearestMemberName(gm.lat, gm.lng),
+                      nearestFamilyLabel: gm.hasCoordinates
+                          ? nearestMemberName(gm.lat!, gm.lng!)
+                          : null,
                     ),
                   ),
                 ),
@@ -328,10 +330,11 @@ class _VolcanoCard extends StatelessWidget {
                       style: AppTheme.monoStyle(fontSize: 10.5, color: CuakColors.ink),
                     ),
                   ),
-                Text(
-                  '${volcano.elevationM} mdpl',
-                  style: AppTheme.monoStyle(fontSize: 11, color: CuakColors.muted),
-                ),
+                if (volcano.elevationM > 0)
+                  Text(
+                    '${volcano.elevationM} mdpl',
+                    style: AppTheme.monoStyle(fontSize: 11, color: CuakColors.muted),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
