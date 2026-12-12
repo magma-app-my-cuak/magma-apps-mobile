@@ -1,31 +1,28 @@
 import 'package:battery_plus/battery_plus.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
+import 'location_gateway.dart';
 
-class DeviceLocationSnapshot {
-  const DeviceLocationSnapshot({
-    required this.lat,
-    required this.lng,
-    required this.accuracyM,
-    required this.recordedAt,
-    this.batteryPct,
-  });
+export 'location_gateway.dart';
 
-  final double lat;
-  final double lng;
-  final double accuracyM;
-  final DateTime recordedAt;
-  final int? batteryPct;
-}
-
-class DeviceLocationService {
+class DeviceLocationService implements LocationGateway {
   DeviceLocationService({Battery? battery}) : _battery = battery ?? Battery();
   final Battery _battery;
 
   Future<LocationPermission> checkPermission() => Geolocator.checkPermission();
 
-  Future<LocationPermission> requestPermission() =>
-      Geolocator.requestPermission();
+  @override
+  Future<LocationPermissionState> requestPermission() async {
+    final permission = await Geolocator.requestPermission();
+    return switch (permission) {
+      LocationPermission.always ||
+      LocationPermission.whileInUse =>
+        LocationPermissionState.granted,
+      LocationPermission.deniedForever => LocationPermissionState.deniedForever,
+      LocationPermission.denied ||
+      LocationPermission.unableToDetermine =>
+        LocationPermissionState.denied,
+    };
+  }
 
   Future<bool> isLocationServiceEnabled() =>
       Geolocator.isLocationServiceEnabled();
@@ -41,6 +38,7 @@ class DeviceLocationService {
   }
 
   /// Mengambil posisi GPS perangkat saat ini beserta sisa baterai.
+  @override
   Future<DeviceLocationSnapshot?> captureCurrentLocation() async {
     try {
       final enabled = await Geolocator.isLocationServiceEnabled();
@@ -74,7 +72,3 @@ class DeviceLocationService {
     }
   }
 }
-
-final deviceLocationServiceProvider = Provider<DeviceLocationService>(
-  (ref) => DeviceLocationService(),
-);

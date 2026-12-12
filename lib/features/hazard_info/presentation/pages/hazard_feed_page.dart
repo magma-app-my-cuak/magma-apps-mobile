@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/geo_utils.dart';
-import '../../../family_map/presentation/providers/family_controller.dart';
+import '../../../family_map/presentation/providers/family_workspace_controller.dart';
 import '../../domain/entities/hazard_entities.dart';
 import '../providers/hazard_provider.dart';
 
@@ -20,9 +20,10 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
   @override
   Widget build(BuildContext context) {
     final hazardsAsync = ref.watch(hazardControllerProvider);
-    final workspace = ref.watch(familyControllerProvider);
+    final workspace = ref.watch(familyWorkspaceControllerProvider);
     final membersWithCoords =
         workspace.members.where((m) => m.hasCoordinates).toList();
+    final muted = CuakColors.mutedFor(context);
 
     double? minDistanceToFamily(double lat, double lng) {
       if (membersWithCoords.isEmpty) return null;
@@ -81,7 +82,7 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.cloud_off_rounded, size: 42, color: CuakColors.muted),
+                Icon(Icons.cloud_off_rounded, size: 42, color: muted),
                 const SizedBox(height: 10),
                 const Text('Gagal memuat data MAGMA Indonesia.'),
                 const SizedBox(height: 10),
@@ -122,12 +123,20 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                     ButtonSegment(
                       value: true,
                       icon: Icon(Icons.family_restroom_rounded, size: 17),
-                      label: Text('Relevan Keluarga'),
+                      label: Text(
+                        'Relevan Keluarga',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     ButtonSegment(
                       value: false,
                       icon: Icon(Icons.public_rounded, size: 17),
-                      label: Text('Semua Nasional'),
+                      label: Text(
+                        'Semua Nasional',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                   selected: {_onlyRelevant},
@@ -137,16 +146,12 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    const Icon(Icons.verified_outlined,
-                        size: 14, color: CuakColors.muted),
+                    Icon(Icons.verified_outlined, size: 14, color: muted),
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
                         'Sumber: MAGMA Indonesia, PVMBG – Kementerian ESDM · ${snapshot.sourceMode.label}${snapshot.isStale ? " (Basi/Stale)" : ""} (${GeoUtils.formatRelativeTime(snapshot.fetchedAt)})',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: CuakColors.muted,
-                        ),
+                        style: TextStyle(fontSize: 11.5, color: muted),
                       ),
                     ),
                   ],
@@ -154,9 +159,9 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                 const SizedBox(height: 16),
 
                 // ================= GUNUNG API =================
-                const _SectionHeading(
+                _SectionHeading(
                   icon: Icons.volcano_rounded,
-                  color: CuakColors.siaga,
+                  color: CuakColors.siagaFor(context),
                   title: 'Gunung Api Aktif (VAR / VEN / VONA)',
                 ),
                 const SizedBox(height: 8),
@@ -178,9 +183,9 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
 
                 const SizedBox(height: 12),
                 // ================= GEMPA BUMI & TSUNAMI =================
-                const _SectionHeading(
+                _SectionHeading(
                   icon: Icons.waves_rounded,
-                  color: CuakColors.warn,
+                  color: CuakColors.warnFor(context),
                   title: 'Kajian Gempa Bumi & Potensi Tsunami',
                 ),
                 const SizedBox(height: 8),
@@ -201,9 +206,9 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
 
                 const SizedBox(height: 12),
                 // ================= GERAKAN TANAH =================
-                const _SectionHeading(
+                _SectionHeading(
                   icon: Icons.terrain_rounded,
-                  color: CuakColors.primaryStrong,
+                  color: CuakColors.primaryInkFor(context),
                   title: 'Tanggapan Gerakan Tanah (Longsor)',
                 ),
                 const SizedBox(height: 8),
@@ -266,7 +271,7 @@ class _EmptyHint extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Text(
           text,
-          style: const TextStyle(fontSize: 12.5, color: CuakColors.muted),
+          style: TextStyle(fontSize: 12.5, color: CuakColors.mutedFor(context)),
         ),
       ),
     );
@@ -287,10 +292,15 @@ class _VolcanoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final badgeColor = volcano.statusLevel >= 4
-        ? CuakColors.sos
+        ? CuakColors.sosFor(context)
         : volcano.statusLevel == 3
-            ? CuakColors.siaga
-            : CuakColors.warn;
+            ? CuakColors.siagaFor(context)
+            : CuakColors.warnFor(context);
+    final muted = CuakColors.mutedFor(context);
+    final primaryInk = CuakColors.primaryInkFor(context);
+    final primarySoft = CuakColors.primarySoftFor(context);
+    final warnColor = CuakColors.warnFor(context);
+    final warnSoft = CuakColors.warnSoftFor(context);
 
     return Card(
       child: Padding(
@@ -304,10 +314,13 @@ class _VolcanoCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: badgeColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(99),
+                    color: badgeColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     volcano.statusLabel,
@@ -320,20 +333,26 @@ class _VolcanoCard extends StatelessWidget {
                 ),
                 if (volcano.vonaColorCode != null)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                      color: CuakColors.offlineSoft,
+                      color: CuakColors.offlineSoftFor(context),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       'VONA: ${volcano.vonaColorCode}',
-                      style: AppTheme.monoStyle(fontSize: 10.5, color: CuakColors.ink),
+                      style: AppTheme.monoStyle(
+                        fontSize: 10.5,
+                        color: CuakColors.inkFor(context),
+                      ),
                     ),
                   ),
                 if (volcano.elevationM > 0)
                   Text(
                     '${volcano.elevationM} mdpl',
-                    style: AppTheme.monoStyle(fontSize: 11, color: CuakColors.muted),
+                    style: AppTheme.monoStyle(fontSize: 11, color: muted),
                   ),
               ],
             ),
@@ -344,29 +363,32 @@ class _VolcanoCard extends StatelessWidget {
             ),
             Text(
               '${volcano.kabupaten} · ${volcano.province}',
-              style: const TextStyle(fontSize: 12, color: CuakColors.muted),
+              style: TextStyle(fontSize: 12, color: muted),
             ),
             if (nearestFamilyLabel != null) ...[
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
-                  color: CuakColors.primarySoft,
-                  borderRadius: BorderRadius.circular(8),
+                  color: primarySoft,
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.person_pin_circle_rounded,
-                        size: 15, color: CuakColors.primaryStrong),
+                    Icon(
+                      Icons.person_pin_circle_rounded,
+                      size: 15,
+                      color: primaryInk,
+                    ),
                     const SizedBox(width: 5),
                     Flexible(
                       child: Text(
                         'Anggota terdekat: $nearestFamilyLabel',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: CuakColors.primaryStrong,
+                          color: primaryInk,
                         ),
                       ),
                     ),
@@ -381,25 +403,28 @@ class _VolcanoCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: CuakColors.warnSoft,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: CuakColors.warn.withValues(alpha: 0.25)),
+                color: warnSoft,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: warnColor.withValues(alpha: 0.25)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Rekomendasi Resmi PVMBG:',
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: CuakColors.warn,
+                      color: warnColor,
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
                     volcano.recommendation,
-                    style: const TextStyle(fontSize: 12, color: CuakColors.obsidian),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                 ],
               ),
@@ -411,13 +436,13 @@ class _VolcanoCard extends StatelessWidget {
               children: [
                 Text(
                   volcano.updatedAtLabel,
-                  style: const TextStyle(fontSize: 11, color: CuakColors.muted),
+                  style: TextStyle(fontSize: 11, color: muted),
                 ),
                 Text(
                   lowSignalMode
                       ? '• CCTV nonaktif (Hemat Sinyal)'
                       : '• Visual CCTV: ${volcano.visualImageUrl != null ? "Tersedia" : "Menunggu Proxy"}',
-                  style: const TextStyle(fontSize: 11, color: CuakColors.muted),
+                  style: TextStyle(fontSize: 11, color: muted),
                 ),
               ],
             ),
@@ -439,10 +464,13 @@ class _EarthquakeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tsunamiColor =
-        earthquake.tsunamiPotential ? CuakColors.sos : CuakColors.safe;
-    final tsunamiBg =
-        earthquake.tsunamiPotential ? CuakColors.sosSoft : CuakColors.safeSoft;
+    final tsunamiColor = earthquake.tsunamiPotential
+        ? CuakColors.sosFor(context)
+        : CuakColors.safeFor(context);
+    final tsunamiBg = earthquake.tsunamiPotential
+        ? CuakColors.sosSoftFor(context)
+        : CuakColors.safeSoftFor(context);
+    final muted = CuakColors.mutedFor(context);
 
     return Card(
       child: Padding(
@@ -456,11 +484,16 @@ class _EarthquakeCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: tsunamiBg,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: tsunamiColor.withValues(alpha: 0.3)),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: tsunamiColor.withValues(alpha: 0.3),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -473,14 +506,18 @@ class _EarthquakeCard extends StatelessWidget {
                         color: tsunamiColor,
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        earthquake.tsunamiPotential
-                            ? 'BERPOTENSI TSUNAMI'
-                            : 'Tidak Berpotensi Tsunami',
-                        style: TextStyle(
-                          color: tsunamiColor,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
+                      Flexible(
+                        child: Text(
+                          earthquake.tsunamiPotential
+                              ? 'BERPOTENSI TSUNAMI'
+                              : 'Tidak Berpotensi Tsunami',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tsunamiColor,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11,
+                          ),
                         ),
                       ),
                     ],
@@ -488,7 +525,7 @@ class _EarthquakeCard extends StatelessWidget {
                 ),
                 Text(
                   earthquake.datetimeWib,
-                  style: const TextStyle(fontSize: 11, color: CuakColors.muted),
+                  style: TextStyle(fontSize: 11, color: muted),
                 ),
               ],
             ),
@@ -500,21 +537,24 @@ class _EarthquakeCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               'Magnitudo ${earthquake.magnitude.toStringAsFixed(1).replaceAll(".", ",")} · Kedalaman ${earthquake.depthKm.round()} km · ${earthquake.intensityMmi}',
-              style: AppTheme.monoStyle(fontSize: 11.5, color: CuakColors.muted),
+              style: AppTheme.monoStyle(fontSize: 11.5, color: muted),
             ),
             if (nearestFamilyLabel != null) ...[
               const SizedBox(height: 6),
               Text(
                 'Jarak ke anggota terdekat: $nearestFamilyLabel',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: CuakColors.primaryStrong,
+                  color: CuakColors.primaryInkFor(context),
                 ),
               ),
             ],
             const SizedBox(height: 8),
-            Text(earthquake.recommendation, style: const TextStyle(fontSize: 12.5)),
+            Text(
+              earthquake.recommendation,
+              style: const TextStyle(fontSize: 12.5),
+            ),
           ],
         ),
       ),
@@ -533,6 +573,10 @@ class _GroundMovementCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = CuakColors.mutedFor(context);
+    final warnColor = CuakColors.warnFor(context);
+    final warnSoft = CuakColors.warnSoftFor(context);
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -545,15 +589,18 @@ class _GroundMovementCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: CuakColors.warnSoft,
-                    borderRadius: BorderRadius.circular(99),
+                    color: warnSoft,
+                    borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
                     'Kerentanan ${item.vulnerability}',
-                    style: const TextStyle(
-                      color: CuakColors.warn,
+                    style: TextStyle(
+                      color: warnColor,
                       fontWeight: FontWeight.w800,
                       fontSize: 11,
                     ),
@@ -561,7 +608,7 @@ class _GroundMovementCard extends StatelessWidget {
                 ),
                 Text(
                   item.datetimeLabel,
-                  style: const TextStyle(fontSize: 11, color: CuakColors.muted),
+                  style: TextStyle(fontSize: 11, color: muted),
                 ),
               ],
             ),
@@ -572,16 +619,16 @@ class _GroundMovementCard extends StatelessWidget {
             ),
             Text(
               'Kec. ${item.district}, ${item.city}, ${item.province}',
-              style: const TextStyle(fontSize: 12, color: CuakColors.muted),
+              style: TextStyle(fontSize: 12, color: muted),
             ),
             if (nearestFamilyLabel != null) ...[
               const SizedBox(height: 6),
               Text(
                 'Anggota terdekat: $nearestFamilyLabel',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: CuakColors.primaryStrong,
+                  color: CuakColors.primaryInkFor(context),
                 ),
               ),
             ],
@@ -590,10 +637,10 @@ class _GroundMovementCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               'Rekomendasi: ${item.recommendation}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: CuakColors.ink,
+                color: CuakColors.inkFor(context),
               ),
             ),
           ],

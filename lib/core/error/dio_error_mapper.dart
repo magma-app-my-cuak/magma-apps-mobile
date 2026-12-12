@@ -19,9 +19,20 @@ AppException mapDioException(DioException error) {
           serverMsg ?? 'Sesi berakhir. Silakan masuk kembali.',
         );
       }
-      if (status == 400 || status == 409 || status == 422) {
+      if (status == 403) {
+        return ForbiddenException(
+          serverMsg ?? 'Anda tidak memiliki izin untuk melakukan aksi ini.',
+        );
+      }
+      if (status == 409) {
+        return ConflictException(
+          serverMsg ?? 'Terjadi konflik data dengan kondisi saat ini.',
+        );
+      }
+      if (status == 400 || status == 422) {
         return ValidationException(
           serverMsg ?? 'Data yang dikirim tidak valid.',
+          statusCode: status,
         );
       }
       if (status == 429) {
@@ -46,6 +57,8 @@ AppException mapDioException(DioException error) {
 Failure mapExceptionToFailure(Object error) {
   if (error is NetworkException) return NetworkFailure(error.message);
   if (error is UnauthorizedException) return UnauthorizedFailure(error.message);
+  if (error is ForbiddenException) return ForbiddenFailure(error.message);
+  if (error is ConflictException) return ConflictFailure(error.message);
   if (error is ValidationException) return ValidationFailure(error.message);
   if (error is RateLimitException) return RateLimitFailure(error.message);
   if (error is ServerException) return ServerFailure(error.message);

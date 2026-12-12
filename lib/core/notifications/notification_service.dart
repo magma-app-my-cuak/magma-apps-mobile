@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../firebase/firebase_bootstrap.dart';
+import 'notification_gateway.dart';
+
+export 'notification_gateway.dart';
 
 /// Handler background FCM wajib top-level dengan @pragma('vm:entry-point').
 @pragma('vm:entry-point')
@@ -20,25 +24,30 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 class CuakNotificationChannels {
   const CuakNotificationChannels._();
 
-  static const AndroidNotificationChannel familySos = AndroidNotificationChannel(
+  static const AndroidNotificationChannel familySos =
+      AndroidNotificationChannel(
     'cuak_family_sos',
     'Darurat Keluarga (SOS)',
-    description: 'Peringatan prioritas maksimal saat anggota keluarga mengaktifkan SOS.',
+    description:
+        'Peringatan prioritas maksimal saat anggota keluarga mengaktifkan SOS.',
     importance: Importance.max,
     playSound: true,
     enableVibration: true,
   );
 
-  static const AndroidNotificationChannel hazardAlert = AndroidNotificationChannel(
+  static const AndroidNotificationChannel hazardAlert =
+      AndroidNotificationChannel(
     'cuak_hazard_alert',
     'Peringatan Bencana (MAGMA)',
-    description: 'Peringatan erupsi, gempa, potensi tsunami, dan gerakan tanah dekat keluarga.',
+    description:
+        'Peringatan erupsi, gempa, potensi tsunami, dan gerakan tanah dekat keluarga.',
     importance: Importance.high,
     playSound: true,
     enableVibration: true,
   );
 
-  static const AndroidNotificationChannel generalInfo = AndroidNotificationChannel(
+  static const AndroidNotificationChannel generalInfo =
+      AndroidNotificationChannel(
     'cuak_general_info',
     'Informasi Keluarga',
     description: 'Notifikasi check-in aman, ping keluarga, dan pembaruan status.',
@@ -46,15 +55,34 @@ class CuakNotificationChannels {
   );
 }
 
-class NotificationService {
+class NotificationService implements NotificationGateway {
   NotificationService._();
   static final NotificationService instance = NotificationService._();
 
-  final FlutterLocalNotificationsPlugin _local = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _local =
+      FlutterLocalNotificationsPlugin();
+  final StreamController<String> _tokenRefreshController =
+      StreamController<String>.broadcast();
+  final StreamController<NotificationTapPayload> _tapController =
+      StreamController<NotificationTapPayload>.broadcast();
   bool _initialized = false;
   String? _fcmToken;
 
+  @override
   String? get fcmToken => _fcmToken;
+
+  @override
+  String get platformName {
+    if (kIsWeb) return 'web';
+    if (defaultTargetPlatform == TargetPlatform.iOS) return 'ios';
+    return 'android';
+  }
+
+  @override
+  Stream<String> get onTokenRefresh => _tokenRefreshController.stream;
+
+  @override
+  Stream<NotificationTapPayload> get onNotificationTap => _tapController.stream;
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -71,7 +99,10 @@ class NotificationService {
     );
 
     try {
-      await _local.initialize(initSettings);
+      await _local.initialize(
+        initSettings,
+        onDidReceiveNotificationResponse: _handleLocalNotificationTap,
+      );
       final androidPlugin = _local.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       if (androidPlugin != null) {
@@ -98,6 +129,29 @@ class NotificationService {
     }
   }
 
+  void _handleLocalNotificationTap(NotificationResponse response) {
+    final raw = response.payload;
+    if (raw == null || raw.isEmpty) return;
+    final parsed = _parsePayloadJson(raw);
+    if (parsed != null) {
+      _tapController.add(parsed);
+    }
+  }
+
+  NotificationTapPayload? _parsePayloadJson(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return NotificationTapPayload.fromDataMap(
+          Map<String, dynamic>.from(decoded),
+        );
+      }
+    } catch (_) {
+      // Abaikan payload notifikasi lokal yang korup.
+    }
+    return null;
+  }
+
   Future<void> _setupFcm() async {
     try {
       final messaging = FirebaseMessaging.instance;
@@ -117,6 +171,9 @@ class NotificationService {
 
       messaging.onTokenRefresh.listen((newToken) {
         _fcmToken = newToken;
+        if (newToken.trim().isNotEmpty) {
+          _tokenRefreshController.add(newToken);
+        }
       });
 
       // Tampilkan push notification saat aplikasi sedang terbuka (foreground)
@@ -127,19 +184,36 @@ class NotificationService {
         final body = message.notification?.body ??
             message.data['body']?.toString() ??
             'Ada pembaruan penting untuk keluarga Anda.';
-        final category = message.data['category']?.toString().toLowerCase() ?? '';
+        final eventType = (message.data['event_type'] ??
+                message.data['type'] ??
+                message.data['category'] ??
+                '')
+            .toString()
+            .trim()
+            .toLowerCase();
 
-        if (category == 'sos' || title.toUpperCase().contains('SOS')) {
-          showSosNotification(title: title, body: body);
-        } else if (category == 'hazard' ||
-            category == 'tsunami' ||
+        if (eventType == 'sos_started' ||
+            eventType == 'sos' ||
+            title.toUpperCase().contains('SOS')) {
+          showSosNotification(title: title, body: body, data: message.data);
+        } else if (eventType == 'magma_hazard' ||
+            eventType == 'hazard' ||
+            eventType == 'tsunami' ||
             title.toLowerCase().contains('gempa') ||
             title.toLowerCase().contains('erupsi') ||
             title.toLowerCase().contains('tsunami')) {
-          showHazardAlertNotification(title: title, body: body);
+          showHazardAlertNotification(
+            title: title,
+            body: body,
+            data: message.data,
+          );
         } else {
-          showInfoNotification(title: title, body: body);
+          showInfoNotification(title: title, body: body, data: message.data);
         }
+      });
+
+      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        _tapController.add(NotificationTapPayload.fromDataMap(message.data));
       });
     } catch (e) {
       if (kDebugMode) {
@@ -148,6 +222,36 @@ class NotificationService {
     }
   }
 
+  @override
+  Future<NotificationTapPayload?> getInitialTap() async {
+    if (FirebaseBootstrap.isReady) {
+      try {
+        final initialMessage =
+            await FirebaseMessaging.instance.getInitialMessage();
+        if (initialMessage != null) {
+          return NotificationTapPayload.fromDataMap(initialMessage.data);
+        }
+      } catch (_) {
+        // Abaikan jika FirebaseMessaging belum siap.
+      }
+    }
+    if (_initialized) {
+      try {
+        final launchDetails = await _local.getNotificationAppLaunchDetails();
+        final rawPayload = launchDetails?.notificationResponse?.payload;
+        if ((launchDetails?.didNotificationLaunchApp ?? false) &&
+            rawPayload != null &&
+            rawPayload.isNotEmpty) {
+          return _parsePayloadJson(rawPayload);
+        }
+      } catch (_) {
+        // Abaikan jika plugin notifikasi lokal tidak tersedia.
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<String?> refreshFcmToken() async {
     if (!FirebaseBootstrap.isReady) return null;
     try {
@@ -158,9 +262,11 @@ class NotificationService {
     }
   }
 
+  @override
   Future<void> showSosNotification({
     required String title,
     required String body,
+    Map<String, dynamic>? data,
   }) async {
     if (!_initialized) return;
     await _local.show(
@@ -183,12 +289,15 @@ class NotificationService {
           presentSound: true,
         ),
       ),
+      payload: data != null ? jsonEncode(data) : null,
     );
   }
 
+  @override
   Future<void> showHazardAlertNotification({
     required String title,
     required String body,
+    Map<String, dynamic>? data,
   }) async {
     if (!_initialized) return;
     await _local.show(
@@ -209,12 +318,15 @@ class NotificationService {
           presentSound: true,
         ),
       ),
+      payload: data != null ? jsonEncode(data) : null,
     );
   }
 
+  @override
   Future<void> showInfoNotification({
     required String title,
     required String body,
+    Map<String, dynamic>? data,
   }) async {
     if (!_initialized) return;
     await _local.show(
@@ -234,10 +346,7 @@ class NotificationService {
           presentSound: true,
         ),
       ),
+      payload: data != null ? jsonEncode(data) : null,
     );
   }
 }
-
-final notificationServiceProvider = Provider<NotificationService>(
-  (ref) => NotificationService.instance,
-);

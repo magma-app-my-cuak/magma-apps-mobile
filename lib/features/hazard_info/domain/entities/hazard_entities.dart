@@ -96,3 +96,35 @@ class GroundMovementInfo {
 
   bool get hasCoordinates => lat != null && lng != null;
 }
+
+enum HazardSourceMode {
+  backendLive,
+  backendSimulation,
+  magmaProxy,
+  localReference;
+
+  String get label => switch (this) {
+        HazardSourceMode.backendLive => 'Live Backend MAGMA',
+        HazardSourceMode.backendSimulation => 'Simulasi Backend (Seed)',
+        HazardSourceMode.magmaProxy => 'Live Proxy MAGMA',
+        HazardSourceMode.localReference => 'Data Referensi Lokal',
+      };
+}
+
+class HazardSnapshot {
+  const HazardSnapshot({
+    required this.volcanoes,
+    required this.earthquakes,
+    required this.groundMovements,
+    required this.fetchedAt,
+    required this.sourceMode,
+    this.isStale = false,
+  });
+
+  final List<VolcanoInfo> volcanoes;
+  final List<EarthquakeInfo> earthquakes;
+  final List<GroundMovementInfo> groundMovements;
+  final DateTime fetchedAt;
+  final HazardSourceMode sourceMode;
+  final bool isStale;
+}

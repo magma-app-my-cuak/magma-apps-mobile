@@ -21,6 +21,18 @@ class UnauthorizedFailure extends Failure {
   ]);
 }
 
+class ForbiddenFailure extends Failure {
+  const ForbiddenFailure([
+    super.message = 'Anda tidak memiliki izin untuk melakukan aksi ini.',
+  ]);
+}
+
+class ConflictFailure extends Failure {
+  const ConflictFailure([
+    super.message = 'Data bertentangan dengan kondisi saat ini.',
+  ]);
+}
+
 class ValidationFailure extends Failure {
   const ValidationFailure(super.message);
 }

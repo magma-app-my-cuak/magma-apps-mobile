@@ -13,19 +13,38 @@ class MemberStatusBadge extends StatelessWidget {
   final MemberDisplayStatus status;
   final bool compact;
 
-  static Color foregroundFor(MemberDisplayStatus status) => switch (status) {
-        MemberDisplayStatus.sos => CuakColors.sos,
-        MemberDisplayStatus.attention => CuakColors.warn,
-        MemberDisplayStatus.safe => CuakColors.safe,
-        MemberDisplayStatus.offline => CuakColors.offline,
-      };
+  static Color foregroundFor(
+    MemberDisplayStatus status, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final isDark = brightness == Brightness.dark;
+    return switch (status) {
+      MemberDisplayStatus.sos => isDark ? CuakColors.darkSos : CuakColors.sos,
+      MemberDisplayStatus.attention =>
+        isDark ? CuakColors.darkWarn : CuakColors.warn,
+      MemberDisplayStatus.safe =>
+        isDark ? CuakColors.darkSafe : CuakColors.safe,
+      MemberDisplayStatus.offline =>
+        isDark ? CuakColors.darkOffline : CuakColors.offline,
+    };
+  }
 
-  static Color backgroundFor(MemberDisplayStatus status) => switch (status) {
-        MemberDisplayStatus.sos => CuakColors.sosSoft,
-        MemberDisplayStatus.attention => CuakColors.warnSoft,
-        MemberDisplayStatus.safe => CuakColors.safeSoft,
-        MemberDisplayStatus.offline => CuakColors.offlineSoft,
-      };
+  static Color backgroundFor(
+    MemberDisplayStatus status, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final isDark = brightness == Brightness.dark;
+    return switch (status) {
+      MemberDisplayStatus.sos =>
+        isDark ? CuakColors.darkSosSoft : CuakColors.sosSoft,
+      MemberDisplayStatus.attention =>
+        isDark ? CuakColors.darkWarnSoft : CuakColors.warnSoft,
+      MemberDisplayStatus.safe =>
+        isDark ? CuakColors.darkSafeSoft : CuakColors.safeSoft,
+      MemberDisplayStatus.offline =>
+        isDark ? CuakColors.darkOfflineSoft : CuakColors.offlineSoft,
+    };
+  }
 
   static IconData iconFor(MemberDisplayStatus status) => switch (status) {
         MemberDisplayStatus.sos => Icons.sos_rounded,
@@ -36,8 +55,9 @@ class MemberStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = foregroundFor(status);
-    final bg = backgroundFor(status);
+    final brightness = Theme.of(context).brightness;
+    final fg = foregroundFor(status, brightness: brightness);
+    final bg = backgroundFor(status, brightness: brightness);
     return Semantics(
       label: 'Status keselamatan: ${status.label}',
       child: Container(
@@ -55,12 +75,16 @@ class MemberStatusBadge extends StatelessWidget {
           children: [
             Icon(iconFor(status), size: compact ? 13 : 15, color: fg),
             const SizedBox(width: 4),
-            Text(
-              compact ? status.shortLabel : status.label,
-              style: TextStyle(
-                color: fg,
-                fontSize: compact ? 11 : 12,
-                fontWeight: FontWeight.w700,
+            Flexible(
+              child: Text(
+                compact ? status.shortLabel : status.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: fg,
+                  fontSize: compact ? 11 : 12,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],

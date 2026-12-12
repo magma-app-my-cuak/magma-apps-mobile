@@ -133,24 +133,36 @@ class GeohazardAssessment {
 
   factory GeohazardAssessment.fromCacheJson(Map<String, dynamic> json) {
     return GeohazardAssessment(
-      lat: (json['lat'] as num).toDouble(),
-      lng: (json['lng'] as num).toDouble(),
+      lat: _parseDouble(json['lat']) ?? 0.0,
+      lng: _parseDouble(json['lng']) ?? 0.0,
       checkedAt: DateTime.tryParse(json['checked_at']?.toString() ?? '') ??
           DateTime.now(),
-      provinsi: json['provinsi'] as String?,
-      kabKota: json['kab_kota'] as String?,
-      volcanoKrbName: json['volcano_krb_name'] as String?,
-      volcanoKrbLevel: (json['volcano_krb_level'] as num?)?.toInt(),
-      volcanoKrbRemark: json['volcano_krb_remark'] as String?,
-      volcanoAdvisoryName: json['volcano_advisory_name'] as String?,
-      volcanoAdvisoryRemark: json['volcano_advisory_remark'] as String?,
-      groundMovementLevel: json['ground_movement_level'] as String?,
-      groundMovementRemark: json['ground_movement_remark'] as String?,
-      earthquakeClass: json['earthquake_class'] as String?,
-      earthquakeMmi: json['earthquake_mmi'] as String?,
-      tsunamiLevel: json['tsunami_level'] as String?,
-      tsunamiArea: json['tsunami_area'] as String?,
+      provinsi: json['provinsi']?.toString(),
+      kabKota: json['kab_kota']?.toString(),
+      volcanoKrbName: json['volcano_krb_name']?.toString(),
+      volcanoKrbLevel: _parseInt(json['volcano_krb_level']),
+      volcanoKrbRemark: json['volcano_krb_remark']?.toString(),
+      volcanoAdvisoryName: json['volcano_advisory_name']?.toString(),
+      volcanoAdvisoryRemark: json['volcano_advisory_remark']?.toString(),
+      groundMovementLevel: json['ground_movement_level']?.toString(),
+      groundMovementRemark: json['ground_movement_remark']?.toString(),
+      earthquakeClass: json['earthquake_class']?.toString(),
+      earthquakeMmi: json['earthquake_mmi']?.toString(),
+      tsunamiLevel: json['tsunami_level']?.toString(),
+      tsunamiArea: json['tsunami_area']?.toString(),
       isFromCache: true,
     );
+  }
+
+  static double? _parseDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  static int? _parseInt(dynamic value) {
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
   }
 }

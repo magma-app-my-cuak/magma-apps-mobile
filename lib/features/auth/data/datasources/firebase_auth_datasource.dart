@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../../../core/config/app_config.dart';
@@ -181,7 +180,3 @@ class FirebaseAuthDataSource {
         _ => 'Autentikasi Firebase gagal ($code).',
       };
 }
-
-final firebaseAuthDataSourceProvider = Provider<FirebaseAuthDataSource>(
-  (ref) => FirebaseAuthDataSource(),
-);

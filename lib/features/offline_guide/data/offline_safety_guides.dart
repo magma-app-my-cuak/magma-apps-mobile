@@ -1,34 +1,5 @@
-class OfflineSafetyGuide {
-  const OfflineSafetyGuide({
-    required this.id,
-    required this.title,
-    required this.hazardType,
-    required this.source,
-    required this.beforeSteps,
-    required this.duringSteps,
-    required this.afterSteps,
-  });
-
-  final String id;
-  final String title;
-  final String hazardType;
-  final String source;
-  final List<String> beforeSteps;
-  final List<String> duringSteps;
-  final List<String> afterSteps;
-}
-
-class EmergencyHotline {
-  const EmergencyHotline({
-    required this.label,
-    required this.number,
-    required this.description,
-  });
-
-  final String label;
-  final String number;
-  final String description;
-}
+import '../domain/entities/offline_safety_guide.dart';
+import '../domain/repositories/offline_guide_repository.dart';
 
 /// Bundel panduan keselamatan resmi yang selalu tersedia tanpa internet (PRD F-08).
 const List<OfflineSafetyGuide> kOfflineSafetyGuides = [
@@ -125,3 +96,13 @@ const List<EmergencyHotline> kEmergencyHotlines = [
     description: 'Penyelamatan & evakuasi darurat',
   ),
 ];
+
+class OfflineGuideRepositoryImpl implements OfflineGuideRepository {
+  const OfflineGuideRepositoryImpl();
+
+  @override
+  List<OfflineSafetyGuide> getSafetyGuides() => kOfflineSafetyGuides;
+
+  @override
+  List<EmergencyHotline> getEmergencyHotlines() => kEmergencyHotlines;
+}

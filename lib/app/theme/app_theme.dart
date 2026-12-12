@@ -12,19 +12,23 @@ class CuakColors {
   static const Color navy = Color(0xFF111A4A); // Indigo Navy
   static const Color obsidian = Color(0xFF12161E);
   static const Color ink = Color(0xFF3B3E47);
-  static const Color muted = Color(0xFF64748B);
+  static const Color muted = Color(0xFF5B5F6A); // Steel (`design.md`)
 
   // Light Surfaces
-  static const Color canvas = Color(0xFFF4F5F7);
+  static const Color canvas = Color(0xFFF6F6F8); // Cloud Canvas (`design.md`)
   static const Color surface = Color(0xFFFFFFFF);
   static const Color border = Color(0xFFE3E4E8);
 
-  // Dark Surfaces
-  static const Color darkCanvas = Color(0xFF0E131F);
+  // Dark Surfaces & AA-Compliant Adaptive Tokens (>=4.5:1)
+  static const Color darkCanvas = Color(0xFF12161E); // Obsidian (`design.md`)
   static const Color darkSurface = Color(0xFF171E2E);
   static const Color darkBorder = Color(0xFF283247);
+  static const Color darkText = Color(0xFFF1F5F9);
+  static const Color darkMuted = Color(0xFF94A3B8);
+  static const Color darkPrimaryInk = Color(0xFFFB923C);
+  static const Color darkPrimarySoft = Color(0xFF2B1C16);
 
-  // Semantic Disaster & Family Safety Status Tokens
+  // Semantic Disaster & Family Safety Status Tokens (Light)
   static const Color safe = Color(0xFF167E6C);
   static const Color safeSoft = Color(0xFFECFDF5);
   static const Color sos = Color(0xFFB91C1C);
@@ -35,6 +39,74 @@ class CuakColors {
   static const Color warnSoft = Color(0xFFFFFBEB);
   static const Color offline = Color(0xFF475569);
   static const Color offlineSoft = Color(0xFFF1F5F9);
+
+  // Semantic Disaster & Family Safety Status Tokens (Dark AA)
+  static const Color darkSafe = Color(0xFF34D399);
+  static const Color darkSafeSoft = Color(0xFF112924);
+  static const Color darkSos = Color(0xFFFCA5A5);
+  static const Color darkSosSoft = Color(0xFF2B161B);
+  static const Color darkWarn = Color(0xFFFCD34D);
+  static const Color darkWarnSoft = Color(0xFF2A2012);
+  static const Color darkOffline = Color(0xFFCBD5E1);
+  static const Color darkOfflineSoft = Color(0xFF1E293B);
+
+  // Brightness-aware adaptive helpers
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color canvasFor(BuildContext context) =>
+      isDark(context) ? darkCanvas : canvas;
+
+  static Color surfaceFor(BuildContext context) =>
+      isDark(context) ? darkSurface : surface;
+
+  static Color borderFor(BuildContext context) =>
+      isDark(context) ? darkBorder : border;
+
+  static Color inkFor(BuildContext context) =>
+      isDark(context) ? darkText : ink;
+
+  static Color mutedFor(BuildContext context) =>
+      isDark(context) ? darkMuted : muted;
+
+  static Color navyInkFor(BuildContext context) =>
+      isDark(context) ? darkText : navy;
+
+  static Color primaryInkFor(BuildContext context) =>
+      isDark(context) ? darkPrimaryInk : primaryStrong;
+
+  static Color primarySoftFor(BuildContext context) =>
+      isDark(context) ? darkPrimarySoft : primarySoft;
+
+  static Color safeFor(BuildContext context) =>
+      isDark(context) ? darkSafe : safe;
+
+  static Color safeSoftFor(BuildContext context) =>
+      isDark(context) ? darkSafeSoft : safeSoft;
+
+  static Color sosFor(BuildContext context) =>
+      isDark(context) ? darkSos : sos;
+
+  static Color sosSoftFor(BuildContext context) =>
+      isDark(context) ? darkSosSoft : sosSoft;
+
+  static Color siagaFor(BuildContext context) =>
+      isDark(context) ? darkPrimaryInk : siaga;
+
+  static Color siagaSoftFor(BuildContext context) =>
+      isDark(context) ? darkPrimarySoft : siagaSoft;
+
+  static Color warnFor(BuildContext context) =>
+      isDark(context) ? darkWarn : warn;
+
+  static Color warnSoftFor(BuildContext context) =>
+      isDark(context) ? darkWarnSoft : warnSoft;
+
+  static Color offlineFor(BuildContext context) =>
+      isDark(context) ? darkOffline : offline;
+
+  static Color offlineSoftFor(BuildContext context) =>
+      isDark(context) ? darkOfflineSoft : offlineSoft;
 }
 
 class AppTheme {
@@ -98,7 +170,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(8),
           side: const BorderSide(color: CuakColors.border),
         ),
       ),
@@ -112,7 +184,7 @@ class AppTheme {
           backgroundColor: CuakColors.primaryStrong,
           foregroundColor: Colors.white,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
           ),
           textStyle: GoogleFonts.plusJakartaSans(
             fontWeight: FontWeight.w700,
@@ -126,7 +198,7 @@ class AppTheme {
           foregroundColor: CuakColors.navy,
           side: const BorderSide(color: CuakColors.border),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
           ),
           textStyle: GoogleFonts.plusJakartaSans(
             fontWeight: FontWeight.w600,
@@ -134,22 +206,82 @@ class AppTheme {
           ),
         ),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          foregroundColor: CuakColors.primaryStrong,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return CuakColors.primarySoft;
+            }
+            return CuakColors.surface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return CuakColors.primaryStrong;
+            }
+            return CuakColors.ink;
+          }),
+          side: const WidgetStatePropertyAll(
+            BorderSide(color: CuakColors.border),
+          ),
+        ),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: CuakColors.surface,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: CuakColors.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: CuakColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: CuakColors.primary, width: 2),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: CuakColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+        ),
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: CuakColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: CuakColors.border),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: CuakColors.obsidian,
+        contentTextStyle: GoogleFonts.plusJakartaSans(
+          color: Colors.white,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+        ),
+        actionTextColor: CuakColors.darkPrimaryInk,
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: CuakColors.surface,
@@ -183,19 +315,23 @@ class AppTheme {
         brightness: Brightness.dark,
         primary: CuakColors.primary,
         onPrimary: CuakColors.obsidian,
-        error: const Color(0xFFEF4444),
+        secondary: CuakColors.darkPrimaryInk,
+        onSecondary: CuakColors.obsidian,
+        error: CuakColors.darkSos,
+        onError: CuakColors.obsidian,
         surface: CuakColors.darkSurface,
+        onSurface: CuakColors.darkText,
       ),
       scaffoldBackgroundColor: CuakColors.darkCanvas,
     );
 
     return base.copyWith(
-      textTheme: _buildTextTheme(base.textTheme, const Color(0xFFF1F5F9)),
+      textTheme: _buildTextTheme(base.textTheme, CuakColors.darkText),
       primaryTextTheme:
-          _buildTextTheme(base.primaryTextTheme, const Color(0xFFF1F5F9)),
+          _buildTextTheme(base.primaryTextTheme, CuakColors.darkText),
       appBarTheme: const AppBarTheme(
         backgroundColor: CuakColors.darkSurface,
-        foregroundColor: Color(0xFFF8FAFC),
+        foregroundColor: CuakColors.darkText,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
       ),
@@ -204,7 +340,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(8),
           side: const BorderSide(color: CuakColors.darkBorder),
         ),
       ),
@@ -212,9 +348,130 @@ class AppTheme {
         color: CuakColors.darkBorder,
         thickness: 1,
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          backgroundColor: CuakColors.primary,
+          foregroundColor: CuakColors.obsidian,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          foregroundColor: CuakColors.darkText,
+          side: const BorderSide(color: CuakColors.darkBorder),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          foregroundColor: CuakColors.darkPrimaryInk,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+          textStyle: GoogleFonts.plusJakartaSans(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return CuakColors.darkPrimarySoft;
+            }
+            return CuakColors.darkSurface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return CuakColors.darkPrimaryInk;
+            }
+            return CuakColors.darkText;
+          }),
+          side: const WidgetStatePropertyAll(
+            BorderSide(color: CuakColors.darkBorder),
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: CuakColors.darkCanvas,
+        labelStyle: const TextStyle(color: CuakColors.darkMuted),
+        hintStyle: const TextStyle(color: CuakColors.darkMuted),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: CuakColors.darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: CuakColors.darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: CuakColors.primary, width: 2),
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: CuakColors.darkSurface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+        ),
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: CuakColors.darkSurface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: CuakColors.darkBorder),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: CuakColors.darkSurface,
+        contentTextStyle: GoogleFonts.plusJakartaSans(
+          color: CuakColors.darkText,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w500,
+        ),
+        actionTextColor: CuakColors.darkPrimaryInk,
+      ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: CuakColors.darkSurface,
-        indicatorColor: CuakColors.primary.withValues(alpha: 0.2),
+        indicatorColor: CuakColors.darkPrimarySoft,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return GoogleFonts.plusJakartaSans(
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? CuakColors.darkPrimaryInk : CuakColors.darkMuted,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? CuakColors.darkPrimaryInk : CuakColors.darkMuted,
+          );
+        }),
       ),
     );
   }

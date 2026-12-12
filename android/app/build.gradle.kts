@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "id.cuak.find_my_cuak"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
 
     compileOptions {
@@ -21,7 +21,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "id.cuak.find_my_cuak"
         // Android 8.0+ (API 26) sesuai PRD Section 12 & kebutuhan firebase_auth
         minSdk = 26
@@ -32,8 +31,6 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
     }

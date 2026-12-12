@@ -20,8 +20,19 @@ class UnauthorizedException extends AppException {
       : super(statusCode: 401);
 }
 
+class ForbiddenException extends AppException {
+  const ForbiddenException([super.message = 'Anda tidak memiliki izin untuk aksi ini.'])
+      : super(statusCode: 403);
+}
+
+class ConflictException extends AppException {
+  const ConflictException([super.message = 'Terjadi konflik data.'])
+      : super(statusCode: 409);
+}
+
 class ValidationException extends AppException {
-  const ValidationException(super.message) : super(statusCode: 422);
+  const ValidationException(super.message, {int statusCode = 422})
+      : super(statusCode: statusCode);
 }
 
 class RateLimitException extends AppException {

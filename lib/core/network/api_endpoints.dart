@@ -1,10 +1,26 @@
 class ApiEndpoints {
   const ApiEndpoints._();
 
-  // ================= BACKEND FIND MY CUAK (OpenAPI v0.2.0) =================
+  // ================= BACKEND FIND MY CUAK (OpenAPI v0.5.0) =================
   static const String health = '/healthz';
   static const String mobileLogin = '/api/v1/auth/login';
+  static const String me = '/api/v1/me';
+  static const String meDevices = '/api/v1/me/devices';
   static const String families = '/api/v1/families';
+  static const String familiesJoin = '/api/v1/families/join';
+  static String familyDetail(String familyId) => '/api/v1/families/$familyId';
+  static String familyInviteRotate(String familyId) =>
+      '/api/v1/families/$familyId/invite/rotate';
+  static String familyMember(String familyId, String userId) =>
+      '/api/v1/families/$familyId/members/$userId';
+  static String familyPlaces(String familyId) =>
+      '/api/v1/families/$familyId/places';
+  static String familyPlace(String familyId, String placeId) =>
+      '/api/v1/families/$familyId/places/$placeId';
+  static String familyPings(String familyId) =>
+      '/api/v1/families/$familyId/pings';
+  static String familyTimeline(String familyId) =>
+      '/api/v1/families/$familyId/timeline';
   static String familyMap(String familyId) => '/api/v1/families/$familyId/map';
   static const String locations = '/api/v1/locations';
   static String familyCheckIn(String familyId) =>

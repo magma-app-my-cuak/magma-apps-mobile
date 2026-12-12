@@ -1,10 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/config/app_config.dart';
-import '../../../../core/firebase/firebase_bootstrap.dart';
-import '../../../../core/location/device_location_service.dart';
 import '../providers/auth_provider.dart';
 
 enum _BackendAuthMode { firebaseEmail, demoToken }
@@ -41,29 +40,39 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final proceed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.location_on_rounded, color: CuakColors.primaryStrong),
-            SizedBox(width: 8),
-            Expanded(child: Text('Izin Lokasi & Keselamatan')),
+            Icon(
+              Icons.location_on_rounded,
+              color: CuakColors.primaryInkFor(ctx),
+            ),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Izin Lokasi & Keselamatan')),
           ],
         ),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            const Text(
               'Find My CUAK memerlukan izin lokasi GPS agar:',
               style: TextStyle(fontWeight: FontWeight.w600),
             ),
-            SizedBox(height: 8),
-            Text('• Anggota keluarga dapat melihat posisi terakhir Anda saat bencana.'),
-            SizedBox(height: 4),
-            Text('• Sistem dapat mengecek risiko KRB Gunung Api, Gempa, Tsunami & Longsor dari MAGMA Indonesia.'),
-            SizedBox(height: 10),
+            const SizedBox(height: 8),
+            const Text(
+              '• Anggota keluarga dapat melihat posisi terakhir Anda saat bencana.',
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              '• Sistem dapat mengecek risiko KRB Gunung Api, Gempa, Tsunami & Longsor dari MAGMA Indonesia.',
+            ),
+            const SizedBox(height: 10),
             Text(
               'Anda tetap bisa memilih mode "Hanya Saat Darurat" atau menjeda berbagi lokasi kapan saja (UU PDP).',
-              style: TextStyle(fontSize: 12, color: CuakColors.muted),
+              style: TextStyle(
+                fontSize: 12,
+                color: CuakColors.mutedFor(ctx),
+              ),
             ),
           ],
         ),
@@ -74,7 +83,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
           FilledButton(
             onPressed: () async {
-              await ref.read(deviceLocationServiceProvider).requestPermission();
+              await ref.read(locationGatewayProvider).requestPermission();
               if (ctx.mounted) Navigator.pop(ctx, true);
             },
             child: const Text('Izinkan Lokasi'),
@@ -106,7 +115,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
     if (email.isEmpty || password.length < 6) {
-      setState(() => _error = 'Masukkan email valid dan sandi minimal 6 karakter.');
+      setState(
+        () => _error = 'Masukkan email valid dan sandi minimal 6 karakter.',
+      );
       return;
     }
     await _showPrePermissionThenEnter(() async {
@@ -145,7 +156,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _busy = true;
         _error = null;
       });
-      final err = await ref.read(authControllerProvider.notifier).loginWithGoogle();
+      final err =
+          await ref.read(authControllerProvider.notifier).loginWithGoogle();
       if (mounted) {
         setState(() {
           _busy = false;
@@ -166,12 +178,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _busy = true;
         _error = null;
       });
-      final err = await ref.read(authControllerProvider.notifier).loginWithBackend(
-            demoToken: token,
-            displayName: _nameCtrl.text.trim().isEmpty
-                ? 'Budi Santoso'
-                : _nameCtrl.text.trim(),
-          );
+      final err =
+          await ref.read(authControllerProvider.notifier).loginWithBackend(
+                demoToken: token,
+                displayName: _nameCtrl.text.trim().isEmpty
+                    ? 'Budi Santoso'
+                    : _nameCtrl.text.trim(),
+              );
       if (mounted) {
         setState(() {
           _busy = false;
@@ -184,7 +197,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final firebaseReady = FirebaseBootstrap.isReady;
+    final firebaseReady = ref.watch(firebaseReadyProvider);
+    final muted = CuakColors.mutedFor(context);
+    final primaryInk = CuakColors.primaryInkFor(context);
 
     return Scaffold(
       body: SafeArea(
@@ -202,7 +217,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       gradient: const LinearGradient(
                         colors: [CuakColors.primary, CuakColors.primaryStrong],
                       ),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
                       Icons.shield_rounded,
@@ -211,27 +226,31 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Find My CUAK',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: theme.brightness == Brightness.light
-                              ? CuakColors.navy
-                              : Colors.white,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Find My CUAK',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: CuakColors.navyInkFor(context),
+                          ),
                         ),
-                      ),
-                      const Text(
-                        'Cek · Update · Amankan Keluarga',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: CuakColors.primaryStrong,
+                        Text(
+                          'Cek · Update · Amankan Keluarga',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: primaryInk,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -251,45 +270,49 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       InkWell(
-                        onTap: () =>
-                            setState(() => _showBackendForm = !_showBackendForm),
+                        onTap: () => setState(
+                          () => _showBackendForm = !_showBackendForm,
+                        ),
                         borderRadius: BorderRadius.circular(8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Masuk Akun Keluarga',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 15,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Masuk Akun Keluarga',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    'Firebase: ${AppConfig.firebaseProjectId} · ${firebaseReady ? "Siap" : "Menunggu google-services.json"}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: firebaseReady
-                                          ? CuakColors.safe
-                                          : CuakColors.muted,
-                                      fontWeight: FontWeight.w600,
+                                    Text(
+                                      'Firebase: ${AppConfig.firebaseProjectId} · ${firebaseReady ? "Siap" : "Menunggu google-services.json"}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: firebaseReady
+                                            ? CuakColors.safeFor(context)
+                                            : muted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              _showBackendForm
-                                  ? Icons.expand_less_rounded
-                                  : Icons.expand_more_rounded,
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Icon(
+                                _showBackendForm
+                                    ? Icons.expand_less_rounded
+                                    : Icons.expand_more_rounded,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       if (_showBackendForm) ...[
@@ -298,11 +321,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           segments: const [
                             ButtonSegment(
                               value: _BackendAuthMode.firebaseEmail,
-                              label: Text('Email Firebase'),
+                              label: Text(
+                                'Email Firebase',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             ButtonSegment(
                               value: _BackendAuthMode.demoToken,
-                              label: Text('Demo Token BE'),
+                              label: Text(
+                                'Demo Token BE',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
                           selected: {_authMode},
@@ -344,12 +375,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           FilledButton.icon(
                             onPressed: _busy ? null : _handleFirebaseEmailSubmit,
                             icon: _busy
-                                ? const SizedBox(
+                                ? SizedBox(
                                     width: 18,
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: theme.colorScheme.onPrimary,
                                     ),
                                   )
                                 : const Icon(Icons.login_rounded),
@@ -357,6 +388,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               _isRegisterMode
                                   ? 'Daftar & Masuk (Firebase → BE)'
                                   : 'Masuk (Firebase → BE)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           TextButton(
@@ -370,39 +403,33 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                                   : 'Belum punya akun? Daftar sekarang',
                             ),
                           ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 6),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Row(
                               children: [
-                                Expanded(child: Divider()),
+                                const Expanded(child: Divider()),
                                 Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
                                   child: Text(
                                     'atau',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: CuakColors.muted,
+                                      color: muted,
                                     ),
                                   ),
                                 ),
-                                Expanded(child: Divider()),
+                                const Expanded(child: Divider()),
                               ],
                             ),
                           ),
                           OutlinedButton(
                             style: OutlinedButton.styleFrom(
-                              backgroundColor:
-                                  theme.brightness == Brightness.light
-                                      ? Colors.white
-                                      : CuakColors.darkSurface,
-                              foregroundColor:
-                                  theme.brightness == Brightness.light
-                                      ? CuakColors.obsidian
-                                      : Colors.white,
+                              backgroundColor: CuakColors.surfaceFor(context),
+                              foregroundColor: theme.colorScheme.onSurface,
                               side: BorderSide(
-                                color: theme.brightness == Brightness.light
-                                    ? CuakColors.border
-                                    : CuakColors.darkBorder,
+                                color: CuakColors.borderFor(context),
                               ),
                             ),
                             onPressed: _busy ? null : _handleGoogleSignIn,
@@ -411,9 +438,14 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                               children: [
                                 _GoogleLogoMark(size: 20),
                                 SizedBox(width: 10),
-                                Text(
-                                  'Masuk dengan Google',
-                                  style: TextStyle(fontWeight: FontWeight.w700),
+                                Flexible(
+                                  child: Text(
+                                    'Masuk dengan Google',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.w700),
+                                  ),
                                 ),
                               ],
                             ),
@@ -440,7 +472,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           FilledButton.icon(
                             onPressed: _busy ? null : _handleDemoTokenSubmit,
                             icon: const Icon(Icons.vpn_key_rounded),
-                            label: const Text('Login via POST /api/v1/auth/login'),
+                            label: const Text(
+                              'Login via POST /api/v1/auth/login',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                         if (_error != null) ...[
@@ -448,16 +484,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           Container(
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
-                              color: CuakColors.sosSoft,
+                              color: CuakColors.sosSoftFor(context),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                color: CuakColors.sos.withValues(alpha: 0.3),
+                                color: CuakColors.sosFor(context)
+                                    .withValues(alpha: 0.35),
                               ),
                             ),
                             child: Text(
                               _error!,
-                              style: const TextStyle(
-                                color: CuakColors.sos,
+                              style: TextStyle(
+                                color: CuakColors.sosFor(context),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -472,9 +509,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         label: const Text('Masuk Mode Preview'),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         'Mode preview langsung membuka peta CARTO, WMS PVMBG, dan cek live /public/geohazard/my-location.',
-                        style: TextStyle(fontSize: 11.5, color: CuakColors.muted),
+                        style: TextStyle(fontSize: 11.5, color: muted),
                       ),
                     ],
                   ),
@@ -518,7 +555,6 @@ class _GoogleLogoPainter extends CustomPainter {
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.butt;
 
-    // Merah (atas)
     canvas.drawArc(
       rect,
       -135 * math.pi / 180,
@@ -526,7 +562,6 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       arcPaint(const Color(0xFFEA4335)),
     );
-    // Kuning (kiri)
     canvas.drawArc(
       rect,
       135 * math.pi / 180,
@@ -534,7 +569,6 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       arcPaint(const Color(0xFFFBBC05)),
     );
-    // Hijau (bawah)
     canvas.drawArc(
       rect,
       45 * math.pi / 180,
@@ -542,7 +576,6 @@ class _GoogleLogoPainter extends CustomPainter {
       false,
       arcPaint(const Color(0xFF34A853)),
     );
-    // Biru (kanan bawah ke tengah)
     canvas.drawArc(
       rect,
       -8 * math.pi / 180,
@@ -551,7 +584,6 @@ class _GoogleLogoPainter extends CustomPainter {
       arcPaint(const Color(0xFF4285F4)),
     );
 
-    // Palang horizontal huruf G (Biru)
     final barPaint = Paint()
       ..color = const Color(0xFF4285F4)
       ..style = PaintingStyle.fill;

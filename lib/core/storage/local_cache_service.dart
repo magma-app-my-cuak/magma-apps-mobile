@@ -36,9 +36,17 @@ class LocalCacheService {
   Future<void> clearUserCaches() async {
     const keysToRemove = [
       'cuak_cached_members',
+      'cuak_cached_groups',
       'cuak_offline_queue',
       'cuak_timeline_events',
       'cuak_geohazard_cache',
+      'cuak_important_places',
+      'cuak_sharing_mode',
+      'cuak_user_id',
+      'cuak_user_display_name',
+      'cuak_user_phone',
+      'cuak_user_emergency_contact',
+      'cuak_last_fcm_token',
     ];
     for (final k in keysToRemove) {
       await _prefs.remove(k);

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../app/di/repository_providers.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../data/repositories/hazard_info_repository.dart';
+import '../../domain/entities/hazard_entities.dart';
 
 class HazardController extends AsyncNotifier<HazardSnapshot> {
   @override
@@ -8,7 +9,7 @@ class HazardController extends AsyncNotifier<HazardSnapshot> {
     final session = ref.watch(authControllerProvider).valueOrNull;
     final useLiveBackend = session != null && !session.isOfflinePreview;
     return ref
-        .read(hazardInfoRepositoryProvider)
+        .read(hazardRepositoryProvider)
         .fetchHazards(useLiveBackend: useLiveBackend);
   }
 
@@ -18,7 +19,7 @@ class HazardController extends AsyncNotifier<HazardSnapshot> {
     state = const AsyncLoading();
     state = await AsyncValue.guard(
       () => ref
-          .read(hazardInfoRepositoryProvider)
+          .read(hazardRepositoryProvider)
           .fetchHazards(useLiveBackend: useLiveBackend),
     );
   }

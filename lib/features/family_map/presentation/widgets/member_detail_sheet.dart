@@ -6,7 +6,7 @@ import '../../../../core/utils/geo_utils.dart';
 import '../../../geohazard/domain/entities/geohazard_assessment.dart';
 import '../../../hazard_info/presentation/providers/hazard_provider.dart';
 import '../../domain/entities/family_entities.dart';
-import '../providers/family_controller.dart';
+import '../providers/family_workspace_controller.dart';
 import 'status_badge.dart';
 
 class MemberDetailSheet extends ConsumerStatefulWidget {
@@ -23,7 +23,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
   Future<void> _recheckMagma() async {
     setState(() => _checkingMagma = true);
     final res = await ref
-        .read(familyControllerProvider.notifier)
+        .read(familyWorkspaceControllerProvider.notifier)
         .refreshMemberGeohazard(widget.memberId, forceRefresh: true);
     if (!mounted) return;
     setState(() => _checkingMagma = false);
@@ -52,12 +52,26 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final workspace = ref.watch(familyControllerProvider);
+    final workspace = ref.watch(familyWorkspaceControllerProvider);
     final hazards = ref.watch(hazardControllerProvider).valueOrNull;
-    final member = workspace.members.firstWhere(
-      (m) => m.userId == widget.memberId,
-      orElse: () => workspace.members.first,
-    );
+    final matches = workspace.members.where((m) => m.userId == widget.memberId);
+    final FamilyMember? member = matches.isNotEmpty ? matches.first : null;
+
+    if (member == null) {
+      return Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: SafeArea(
+          child: Text(
+            'Data anggota belum tersedia.',
+            style: TextStyle(color: CuakColors.mutedFor(context)),
+          ),
+        ),
+      );
+    }
 
     // Hitung jarak Haversine ke gunung api aktif & gempa terdekat (PRD FR-03.4).
     String? nearestVolcanoText;
@@ -100,7 +114,8 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
     }
 
     final geo = member.geohazard;
-    final isCoordinator = workspace.activeGroup.isCoordinator;
+    final isCoordinator = workspace.activeGroup?.isCoordinator ?? false;
+    final muted = CuakColors.mutedFor(context);
 
     return DraggableScrollableSheet(
       initialChildSize: 0.72,
@@ -111,7 +126,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
         return Container(
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
           ),
           child: ListView(
             controller: scrollController,
@@ -122,7 +137,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: CuakColors.border,
+                    color: CuakColors.borderFor(context),
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -173,7 +188,9 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                   const SizedBox(width: 8),
                   _TelemetryBox(
                     label: 'Baterai',
-                    value: member.batteryPct != null ? '${member.batteryPct}%' : '-',
+                    value: member.batteryPct != null
+                        ? '${member.batteryPct}%'
+                        : '-',
                   ),
                   const SizedBox(width: 8),
                   _TelemetryBox(
@@ -189,10 +206,11 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: CuakColors.safe,
+                    foregroundColor: Colors.white,
                   ),
                   onPressed: () async {
                     final msg = await ref
-                        .read(familyControllerProvider.notifier)
+                        .read(familyWorkspaceControllerProvider.notifier)
                         .resolveSosForMember(member.userId);
                     if (context.mounted) {
                       Navigator.pop(context);
@@ -226,10 +244,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                         const SizedBox(height: 4),
                         Text(
                           '"${member.latestMessage}"',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: CuakColors.muted,
-                          ),
+                          style: TextStyle(fontSize: 13, color: muted),
                         ),
                       ],
                       if (member.hasCoordinates) ...[
@@ -238,7 +253,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                           '${member.lat!.toStringAsFixed(5)}, ${member.lng!.toStringAsFixed(5)}',
                           style: AppTheme.monoStyle(
                             fontSize: 11.5,
-                            color: CuakColors.muted,
+                            color: muted,
                           ),
                         ),
                       ],
@@ -246,8 +261,11 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                         const Divider(height: 18),
                         Row(
                           children: [
-                            const Icon(Icons.volcano_rounded,
-                                size: 16, color: CuakColors.siaga),
+                            Icon(
+                              Icons.volcano_rounded,
+                              size: 16,
+                              color: CuakColors.siagaFor(context),
+                            ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -265,8 +283,11 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            const Icon(Icons.waves_rounded,
-                                size: 16, color: CuakColors.warn),
+                            Icon(
+                              Icons.waves_rounded,
+                              size: 16,
+                              color: CuakColors.warnFor(context),
+                            ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
@@ -309,12 +330,12 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
               ),
               const SizedBox(height: 6),
               if (geo == null)
-                const Card(
+                Card(
                   child: Padding(
-                    padding: EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(14),
                     child: Text(
                       'Belum dapat diperiksa — tekan "Cek Live" untuk memanggil endpoint resmi MAGMA /public/geohazard/my-location.',
-                      style: TextStyle(fontSize: 12.5, color: CuakColors.muted),
+                      style: TextStyle(fontSize: 12.5, color: muted),
                     ),
                   ),
                 )
@@ -328,7 +349,11 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                       child: FilledButton.icon(
                         onPressed: () => _launchMaps(member.lat!, member.lng!),
                         icon: const Icon(Icons.directions_rounded),
-                        label: const Text('Arahkan'),
+                        label: const Text(
+                          'Arahkan',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   if (member.hasCoordinates && member.phone != null)
@@ -338,7 +363,11 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                       child: OutlinedButton.icon(
                         onPressed: () => _launchDial(member.phone!),
                         icon: const Icon(Icons.call_rounded),
-                        label: const Text('Telepon'),
+                        label: const Text(
+                          'Telepon',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                 ],
@@ -367,7 +396,8 @@ class GeohazardZonesGrid extends StatelessWidget {
           detail: assessment.volcanoKrbRemark ??
               'Tidak termasuk dalam poligon KRB gunung api aktif.',
           isDanger: assessment.hasVolcanoHazard,
-          tooltip: 'KRB = Kawasan Rawan Bencana resmi PVMBG (Level I–III, makin tinggi makin berbahaya).',
+          tooltip:
+              'KRB = Kawasan Rawan Bencana resmi PVMBG (Level I–III, makin tinggi makin berbahaya).',
         ),
         const SizedBox(height: 8),
         _ZoneRow(
@@ -382,7 +412,8 @@ class GeohazardZonesGrid extends StatelessWidget {
         const SizedBox(height: 8),
         _ZoneRow(
           title: '3. Zona Gerakan Tanah (Longsor)',
-          status: assessment.groundMovementLevel ?? 'Tidak termasuk kawasan ini',
+          status:
+              assessment.groundMovementLevel ?? 'Tidak termasuk kawasan ini',
           detail: assessment.groundMovementRemark ??
               'Sumber: Peta Zona Kerentanan Gerakan Tanah PVMBG.',
           isDanger: (assessment.groundMovementLevel ?? '')
@@ -415,7 +446,10 @@ class GeohazardZonesGrid extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Text(
             'Sumber: MAGMA Indonesia (PVMBG) · ${assessment.isFromCache ? "Cache lokal" : "Live"} (${GeoUtils.formatRelativeTime(assessment.checkedAt)})',
-            style: const TextStyle(fontSize: 11, color: CuakColors.muted),
+            style: TextStyle(
+              fontSize: 11,
+              color: CuakColors.mutedFor(context),
+            ),
           ),
         ),
       ],
@@ -443,26 +477,27 @@ class _ZoneRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = isDanger
-        ? CuakColors.sos
+        ? CuakColors.sosFor(context)
         : isWarn
-            ? CuakColors.warn
-            : CuakColors.safe;
+            ? CuakColors.warnFor(context)
+            : CuakColors.safeFor(context);
     final bg = isDanger
-        ? CuakColors.sosSoft
+        ? CuakColors.sosSoftFor(context)
         : isWarn
-            ? CuakColors.warnSoft
+            ? CuakColors.warnSoftFor(context)
             : Theme.of(context).colorScheme.surface;
+    final muted = CuakColors.mutedFor(context);
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: (isDanger || isWarn)
               ? accent.withValues(alpha: 0.35)
-              : CuakColors.border,
+              : CuakColors.borderFor(context),
         ),
       ),
       child: Column(
@@ -475,15 +510,16 @@ class _ZoneRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 12.5,
+                  color: Theme.of(context).colorScheme.onSurface,
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
+                  color: accent.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
@@ -500,16 +536,16 @@ class _ZoneRow extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             detail,
-            style: const TextStyle(fontSize: 12, color: CuakColors.muted),
+            style: TextStyle(fontSize: 12, color: muted),
           ),
           if (tooltip != null) ...[
             const SizedBox(height: 4),
             Text(
               tooltip!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
-                color: CuakColors.muted,
+                color: muted,
               ),
             ),
           ],
@@ -530,24 +566,31 @@ class _TelemetryBox extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: CuakColors.canvas,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: CuakColors.border),
+          color: CuakColors.canvasFor(context),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: CuakColors.borderFor(context)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label,
-                style: const TextStyle(fontSize: 10.5, color: CuakColors.muted)),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 10.5,
+                color: CuakColors.mutedFor(context),
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
-                color: CuakColors.obsidian,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
           ],

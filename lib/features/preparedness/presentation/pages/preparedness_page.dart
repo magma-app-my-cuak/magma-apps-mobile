@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../family_map/domain/entities/family_entities.dart';
-import '../../../family_map/presentation/providers/family_controller.dart';
-import '../../../offline_guide/data/offline_safety_guides.dart';
+import '../../../family_map/presentation/providers/family_workspace_controller.dart';
+import '../../../family_map/presentation/providers/offline_sync_controller.dart';
+import '../../../offline_guide/domain/entities/offline_safety_guide.dart';
 import '../../domain/entities/important_place.dart';
+import '../providers/places_controller.dart';
 
 /// Tab 3 (Siaga) — Places & Titik Kumpul Tervalidasi KRB (F-06), Log Darurat (F-05.7),
 /// serta Panduan Keselamatan & Kontak Darurat Offline (F-08).
@@ -21,136 +27,53 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
   int _segment = 0; // 0: Lokasi, 1: Log Darurat, 2: Panduan Offline
 
   Future<void> _openAddPlaceDialog() async {
-    final labelCtrl = TextEditingController();
-    final addressCtrl = TextEditingController();
-    final latCtrl = TextEditingController(text: '-7.7200');
-    final lngCtrl = TextEditingController(text: '110.3550');
-    var category = PlaceCategory.assemblyPoint;
-    var isAssembly = true;
-
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<_AddPlaceInput>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Tambah & Validasi Lokasi'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<PlaceCategory>(
-                  value: category,
-                  decoration: const InputDecoration(labelText: 'Kategori'),
-                  items: PlaceCategory.values
-                      .map((c) => DropdownMenuItem(value: c, child: Text(c.label)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setDialogState(() {
-                        category = v;
-                        isAssembly = v == PlaceCategory.assemblyPoint;
-                      });
-                    }
-                  },
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: labelCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Lokasi',
-                    hintText: 'Contoh: Lapangan Denggung / Rumah',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: addressCtrl,
-                  decoration: const InputDecoration(labelText: 'Alamat (opsional)'),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: latCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(labelText: 'Latitude'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: lngCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                          signed: true,
-                        ),
-                        decoration: const InputDecoration(labelText: 'Longitude'),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                CheckboxListTile(
-                  value: isAssembly,
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Jadikan Titik Kumpul Utama',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  onChanged: (v) => setDialogState(() => isAssembly = v ?? false),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Validasi via MAGMA'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => const _AddPlaceDialog(),
     );
 
-    if (confirmed == true) {
-      final lat = double.tryParse(latCtrl.text.trim().replaceAll(',', '.'));
-      final lng = double.tryParse(lngCtrl.text.trim().replaceAll(',', '.'));
-      if (lat == null || lng == null || labelCtrl.text.trim().isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Isi nama lokasi serta koordinat lat/lng yang valid.'),
-            ),
-          );
-        }
-        return;
-      }
-
-      final place = await ref
-          .read(familyControllerProvider.notifier)
-          .addAndValidatePlace(
-            category: category,
-            label: labelCtrl.text,
-            address: addressCtrl.text,
-            lat: lat,
-            lng: lng,
-            isAssemblyPoint: isAssembly,
-          );
+    if (result == null) return;
+    final lat = result.lat;
+    final lng = result.lng;
+    if (lat == null ||
+        lng == null ||
+        !lat.isFinite ||
+        !lng.isFinite ||
+        lat < -90 ||
+        lat > 90 ||
+        lng < -180 ||
+        lng > 180 ||
+        result.label.trim().isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Text(
-              '${place.label}: ${place.validationStatus.label} (${place.geohazard?.humanSummary ?? "Offline"})',
+              'Isi nama lokasi serta koordinat lat (-90..90) & lng (-180..180) yang valid.',
             ),
           ),
         );
       }
+      return;
+    }
+
+    final place = await ref
+        .read(placesControllerProvider.notifier)
+        .addAndValidatePlace(
+          category: result.category,
+          label: result.label.trim(),
+          address: result.address.trim(),
+          lat: lat,
+          lng: lng,
+          isAssemblyPoint: result.isAssembly,
+        );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${place.label}: ${place.validationStatus.label} (${place.geohazard?.humanSummary ?? "Offline"})',
+          ),
+        ),
+      );
     }
   }
 
@@ -165,9 +88,51 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     await launchUrl(Uri.parse('tel:$number'));
   }
 
+  Future<void> _confirmDeletePlace(ImportantPlace place) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus Lokasi?'),
+        content: Text(
+          'Hapus "${place.label}" dari daftar lokasi penting keluarga?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: CuakColors.sos,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final err = await ref
+        .read(placesControllerProvider.notifier)
+        .deletePlace(place.id);
+    if (mounted) {
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(err ?? 'Lokasi "${place.label}" dihapus.'),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final workspace = ref.watch(familyControllerProvider);
+    final placesState = ref.watch(placesControllerProvider);
+    final workspace = ref.watch(familyWorkspaceControllerProvider);
+    final offlineSync = ref.watch(offlineSyncControllerProvider);
+    final guideRepo = ref.watch(offlineGuideRepositoryProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -190,9 +155,30 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
             child: SegmentedButton<int>(
               segments: const [
-                ButtonSegment(value: 0, label: Text('Lokasi')),
-                ButtonSegment(value: 1, label: Text('Log Darurat')),
-                ButtonSegment(value: 2, label: Text('Offline')),
+                ButtonSegment(
+                  value: 0,
+                  label: Text(
+                    'Lokasi',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ButtonSegment(
+                  value: 1,
+                  label: Text(
+                    'Log Darurat',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ButtonSegment(
+                  value: 2,
+                  label: Text(
+                    'Offline',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
               selected: {_segment},
               onSelectionChanged: (s) => setState(() => _segment = s.first),
@@ -200,9 +186,13 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           ),
           Expanded(
             child: switch (_segment) {
-              0 => _buildPlacesTab(workspace),
-              1 => _buildTimelineTab(workspace),
-              _ => _buildOfflineGuideTab(),
+              0 => _buildPlacesTab(context, placesState),
+              1 => _buildTimelineTab(context, workspace, offlineSync),
+              _ => _buildOfflineGuideTab(
+                  context,
+                  guideRepo.getEmergencyHotlines(),
+                  guideRepo.getSafetyGuides(),
+                ),
             },
           ),
         ],
@@ -210,29 +200,40 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     );
   }
 
-  Widget _buildPlacesTab(FamilyWorkspaceState workspace) {
+  Widget _buildPlacesTab(BuildContext context, PlacesState placesState) {
+    final safeColor = CuakColors.safeFor(context);
+    final safeSoft = CuakColors.safeSoftFor(context);
+    final sosColor = CuakColors.sosFor(context);
+    final sosSoft = CuakColors.sosSoftFor(context);
+    final offlineColor = CuakColors.offlineFor(context);
+    final offlineSoft = CuakColors.offlineSoftFor(context);
+    final primaryInk = CuakColors.primaryInkFor(context);
+    final primarySoft = CuakColors.primarySoftFor(context);
+    final border = CuakColors.borderFor(context);
+    final muted = CuakColors.mutedFor(context);
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        ...workspace.places.map((p) {
+        ...placesState.places.map((p) {
           final statusColor = switch (p.validationStatus) {
-            PlaceValidationStatus.verifiedSafe => CuakColors.safe,
-            PlaceValidationStatus.inHazardZone => CuakColors.sos,
-            PlaceValidationStatus.unchecked => CuakColors.offline,
+            PlaceValidationStatus.verifiedSafe => safeColor,
+            PlaceValidationStatus.inHazardZone => sosColor,
+            PlaceValidationStatus.unchecked => offlineColor,
           };
           final statusBg = switch (p.validationStatus) {
-            PlaceValidationStatus.verifiedSafe => CuakColors.safeSoft,
-            PlaceValidationStatus.inHazardZone => CuakColors.sosSoft,
-            PlaceValidationStatus.unchecked => CuakColors.offlineSoft,
+            PlaceValidationStatus.verifiedSafe => safeSoft,
+            PlaceValidationStatus.inHazardZone => sosSoft,
+            PlaceValidationStatus.unchecked => offlineSoft,
           };
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Card(
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(8),
                 side: BorderSide(
-                  color: p.isAssemblyPoint ? CuakColors.safe : CuakColors.border,
+                  color: p.isAssemblyPoint ? safeColor : border,
                   width: p.isAssemblyPoint ? 1.8 : 1,
                 ),
               ),
@@ -241,52 +242,72 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: p.isAssemblyPoint
-                                ? CuakColors.safeSoft
-                                : CuakColors.primarySoft,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            p.isAssemblyPoint
-                                ? '⚑ TITIK KUMPUL UTAMA'
-                                : p.category.label.toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              color: p.isAssemblyPoint
-                                  ? CuakColors.safe
-                                  : CuakColors.primaryStrong,
-                            ),
+                        Expanded(
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      p.isAssemblyPoint ? safeSoft : primarySoft,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  p.isAssemblyPoint
+                                      ? '⚑ TITIK KUMPUL UTAMA'
+                                      : p.category.label.toUpperCase(),
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    color:
+                                        p.isAssemblyPoint ? safeColor : primaryInk,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusBg,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  p.validationStatus.label,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: statusColor,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
+                        IconButton(
+                          tooltip: 'Hapus Lokasi',
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints(
+                            minWidth: 40,
+                            minHeight: 40,
                           ),
-                          decoration: BoxDecoration(
-                            color: statusBg,
-                            borderRadius: BorderRadius.circular(99),
+                          padding: EdgeInsets.zero,
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 20,
+                            color: muted,
                           ),
-                          child: Text(
-                            p.validationStatus.label,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: statusColor,
-                            ),
-                          ),
+                          onPressed: () => _confirmDeletePlace(p),
                         ),
                       ],
                     ),
@@ -300,10 +321,7 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                     ),
                     Text(
                       p.address,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: CuakColors.muted,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: muted),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -322,18 +340,23 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                           child: OutlinedButton.icon(
                             onPressed: () => _navigateTo(p.lat, p.lng),
                             icon: const Icon(Icons.directions_rounded, size: 17),
-                            label: const Text('Arahkan'),
+                            label: const Text(
+                              'Arahkan',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () async {
+                              final messenger = ScaffoldMessenger.of(context);
                               await ref
-                                  .read(familyControllerProvider.notifier)
+                                  .read(placesControllerProvider.notifier)
                                   .revalidatePlace(p.id);
                               if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
+                                messenger.showSnackBar(
                                   SnackBar(
                                     content: Text(
                                       'Rapor KRB "${p.label}" diperbarui dari MAGMA.',
@@ -343,7 +366,11 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                               }
                             },
                             icon: const Icon(Icons.refresh_rounded, size: 17),
-                            label: const Text('Validasi Ulang'),
+                            label: const Text(
+                              'Validasi Ulang',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                       ],
@@ -357,43 +384,63 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
         FilledButton.icon(
           onPressed: _openAddPlaceDialog,
           icon: const Icon(Icons.add_location_alt_rounded),
-          label: const Text('Tambah Lokasi Penting / Titik Kumpul'),
+          label: const Text(
+            'Tambah Lokasi Penting / Titik Kumpul',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildTimelineTab(FamilyWorkspaceState workspace) {
+  Widget _buildTimelineTab(
+    BuildContext context,
+    FamilyWorkspaceState workspace,
+    OfflineSyncState offlineSync,
+  ) {
+    final safeColor = CuakColors.safeFor(context);
+    final sosColor = CuakColors.sosFor(context);
+    final warnColor = CuakColors.warnFor(context);
+    final warnSoft = CuakColors.warnSoftFor(context);
+    final navyInk = CuakColors.navyInkFor(context);
+    final muted = CuakColors.mutedFor(context);
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
-        if (workspace.pendingQueue.isNotEmpty) ...[
+        if (offlineSync.pendingQueue.isNotEmpty) ...[
           Card(
-            color: CuakColors.warnSoft,
+            color: warnSoft,
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(
                 children: [
-                  const Icon(Icons.cloud_upload_rounded, color: CuakColors.warn),
+                  Icon(Icons.cloud_upload_rounded, color: warnColor),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '${workspace.pendingQueue.length} check-in/SOS tersimpan lokal menunggu sinyal.',
-                      style: const TextStyle(
+                      '${offlineSync.pendingQueue.length} check-in/SOS tersimpan lokal menunggu sinyal.',
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: CuakColors.warn,
+                        color: warnColor,
                       ),
                     ),
                   ),
                   TextButton(
                     onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
                       final count = await ref
-                          .read(familyControllerProvider.notifier)
+                          .read(familyWorkspaceControllerProvider.notifier)
                           .flushOfflineQueue();
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('$count antrean berhasil disinkronkan.')),
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '$count antrean berhasil disinkronkan.',
+                            ),
+                          ),
                         );
                       }
                     },
@@ -409,10 +456,12 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           final color = switch (entry.type) {
             EmergencyLogType.safeCheckIn ||
             EmergencyLogType.sosResolved =>
-              CuakColors.safe,
-            EmergencyLogType.sosTriggered => CuakColors.sos,
-            EmergencyLogType.hazardAlert => CuakColors.warn,
-            EmergencyLogType.familyPing => CuakColors.navy,
+              safeColor,
+            EmergencyLogType.sosTriggered => sosColor,
+            EmergencyLogType.hazardAlert => warnColor,
+            EmergencyLogType.familyPing ||
+            EmergencyLogType.placeAdded =>
+              navyInk,
           };
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -420,7 +469,7 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
               child: ListTile(
                 leading: CircleAvatar(
                   radius: 18,
-                  backgroundColor: color.withValues(alpha: 0.14),
+                  backgroundColor: color.withValues(alpha: 0.16),
                   child: Icon(
                     entry.type == EmergencyLogType.sosTriggered
                         ? Icons.sos_rounded
@@ -428,28 +477,34 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                             ? Icons.check_circle_rounded
                             : entry.type == EmergencyLogType.familyPing
                                 ? Icons.campaign_rounded
-                                : Icons.warning_amber_rounded,
+                                : entry.type == EmergencyLogType.placeAdded
+                                    ? Icons.place_rounded
+                                    : Icons.warning_amber_rounded,
                     color: color,
                     size: 19,
                   ),
                 ),
                 title: Text(
                   entry.title,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
                 ),
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 2),
-                    Text(entry.description, style: const TextStyle(fontSize: 12.5)),
+                    Text(
+                      entry.description,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                     const SizedBox(height: 4),
                     Text(
                       '${GeoUtils.formatRelativeTime(entry.createdAt)}${entry.isPendingOffline ? " · Menunggu sinyal" : ""}',
                       style: AppTheme.monoStyle(
                         fontSize: 11,
-                        color: entry.isPendingOffline
-                            ? CuakColors.warn
-                            : CuakColors.muted,
+                        color: entry.isPendingOffline ? warnColor : muted,
                       ),
                     ),
                   ],
@@ -462,28 +517,37 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     );
   }
 
-  Widget _buildOfflineGuideTab() {
+  Widget _buildOfflineGuideTab(
+    BuildContext context,
+    List<EmergencyHotline> hotlines,
+    List<OfflineSafetyGuide> guides,
+  ) {
+    final safeColor = CuakColors.safeFor(context);
+    final safeSoft = CuakColors.safeSoftFor(context);
+    final sosColor = CuakColors.sosFor(context);
+    final muted = CuakColors.mutedFor(context);
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
       children: [
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: CuakColors.safeSoft,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: CuakColors.safe.withValues(alpha: 0.3)),
+            color: safeSoft,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: safeColor.withValues(alpha: 0.35)),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.offline_pin_rounded, color: CuakColors.safe),
-              SizedBox(width: 10),
+              Icon(Icons.offline_pin_rounded, color: safeColor),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Tersedia 100% tanpa internet — dibundel langsung di perangkat (Sumber: PVMBG & BNPB).',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: CuakColors.safe,
+                    color: safeColor,
                   ),
                 ),
               ),
@@ -499,10 +563,11 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: kEmergencyHotlines
+          children: hotlines
               .map(
                 (h) => ActionChip(
-                  avatar: const Icon(Icons.call_rounded, size: 16, color: CuakColors.sos),
+                  materialTapTargetSize: MaterialTapTargetSize.padded,
+                  avatar: Icon(Icons.call_rounded, size: 16, color: sosColor),
                   label: Text('${h.number} · ${h.label}'),
                   onPressed: () => _callHotline(h.number),
                 ),
@@ -515,18 +580,21 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
         ),
         const SizedBox(height: 8),
-        ...kOfflineSafetyGuides.map(
+        ...guides.map(
           (g) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Card(
               child: ExpansionTile(
                 title: Text(
                   g.title,
-                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
                 ),
                 subtitle: Text(
                   'Sumber: ${g.source}',
-                  style: const TextStyle(fontSize: 11.5, color: CuakColors.muted),
+                  style: TextStyle(fontSize: 11.5, color: muted),
                 ),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                 children: [
@@ -545,6 +613,527 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
   }
 }
 
+class _AddPlaceInput {
+  const _AddPlaceInput({
+    required this.category,
+    required this.label,
+    required this.address,
+    required this.lat,
+    required this.lng,
+    required this.isAssembly,
+  });
+
+  final PlaceCategory category;
+  final String label;
+  final String address;
+  final double? lat;
+  final double? lng;
+  final bool isAssembly;
+}
+
+class _AddPlaceDialog extends StatefulWidget {
+  const _AddPlaceDialog();
+
+  @override
+  State<_AddPlaceDialog> createState() => _AddPlaceDialogState();
+}
+
+class _AddPlaceDialogState extends State<_AddPlaceDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _labelCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
+  final _latCtrl = TextEditingController(text: '-7.7200');
+  final _lngCtrl = TextEditingController(text: '110.3550');
+  PlaceCategory _category = PlaceCategory.assemblyPoint;
+  bool _isAssembly = true;
+
+  @override
+  void dispose() {
+    _labelCtrl.dispose();
+    _addressCtrl.dispose();
+    _latCtrl.dispose();
+    _lngCtrl.dispose();
+    super.dispose();
+  }
+
+  double? _parseCoordinate(String raw) {
+    return double.tryParse(raw.trim().replaceAll(',', '.'));
+  }
+
+  Future<void> _openMapPinPicker() async {
+    final parsedLat = _parseCoordinate(_latCtrl.text);
+    final parsedLng = _parseCoordinate(_lngCtrl.text);
+    final validLat = parsedLat != null &&
+            parsedLat.isFinite &&
+            parsedLat >= -90 &&
+            parsedLat <= 90
+        ? parsedLat
+        : AppConfig.defaultCenterLat;
+    final validLng = parsedLng != null &&
+            parsedLng.isFinite &&
+            parsedLng >= -180 &&
+            parsedLng <= 180
+        ? parsedLng
+        : AppConfig.defaultCenterLng;
+    final initialPoint = LatLng(validLat, validLng);
+    FocusScope.of(context).unfocus();
+
+    final picked = await showDialog<LatLng>(
+      context: context,
+      builder: (_) => _MapPinPickerDialog(initialPoint: initialPoint),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _latCtrl.text = picked.latitude.toStringAsFixed(5);
+        _lngCtrl.text = picked.longitude.toStringAsFixed(5);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Tambah & Validasi Lokasi'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<PlaceCategory>(
+              value: _category,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Kategori'),
+              items: PlaceCategory.values
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(
+                        c.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() {
+                    _category = v;
+                    _isAssembly = v == PlaceCategory.assemblyPoint;
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _openMapPinPicker,
+                icon: const Icon(Icons.map_outlined, size: 18),
+                label: const Text(
+                  'Pilih di Peta',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _latCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Latitude',
+                      errorMaxLines: 2,
+                    ),
+                    validator: (value) {
+                      final parsed = _parseCoordinate(value ?? '');
+                      if (parsed == null ||
+                          !parsed.isFinite ||
+                          parsed < -90 ||
+                          parsed > 90) {
+                        return 'Lat -90..90';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextFormField(
+                    controller: _lngCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Longitude',
+                      errorMaxLines: 2,
+                    ),
+                    validator: (value) {
+                      final parsed = _parseCoordinate(value ?? '');
+                      if (parsed == null ||
+                          !parsed.isFinite ||
+                          parsed < -180 ||
+                          parsed > 180) {
+                        return 'Lng -180..180';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _labelCtrl,
+              maxLength: 120,
+              decoration: const InputDecoration(
+                labelText: 'Nama Lokasi',
+                hintText: 'Contoh: Lapangan Denggung / Rumah',
+                counterText: '',
+                errorMaxLines: 2,
+              ),
+              validator: (value) {
+                final trimmed = value?.trim() ?? '';
+                if (trimmed.isEmpty) {
+                  return 'Nama lokasi wajib diisi.';
+                }
+                if (trimmed.length > 120) {
+                  return 'Nama lokasi maksimal 120 karakter.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _addressCtrl,
+              maxLength: 255,
+              decoration: const InputDecoration(
+                labelText: 'Alamat (opsional)',
+                counterText: '',
+                errorMaxLines: 2,
+              ),
+              validator: (value) {
+                if ((value?.trim().length ?? 0) > 255) {
+                  return 'Alamat maksimal 255 karakter.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 6),
+            CheckboxListTile(
+              value: _isAssembly,
+              contentPadding: EdgeInsets.zero,
+              title: const Text(
+                'Jadikan Titik Kumpul Utama',
+                style: TextStyle(fontSize: 13),
+              ),
+              onChanged: (v) => setState(() => _isAssembly = v ?? false),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.pop(
+              context,
+              _AddPlaceInput(
+                category: _category,
+                label: _labelCtrl.text.trim(),
+                address: _addressCtrl.text.trim(),
+                lat: _parseCoordinate(_latCtrl.text),
+                lng: _parseCoordinate(_lngCtrl.text),
+                isAssembly: _isAssembly,
+              ),
+            );
+          },
+          child: const Text('Validasi via MAGMA'),
+        ),
+      ],
+    );
+  }
+}
+
+class _MapPinPickerDialog extends ConsumerStatefulWidget {
+  const _MapPinPickerDialog({required this.initialPoint});
+
+  final LatLng initialPoint;
+
+  @override
+  ConsumerState<_MapPinPickerDialog> createState() =>
+      _MapPinPickerDialogState();
+}
+
+class _MapPinPickerDialogState extends ConsumerState<_MapPinPickerDialog> {
+  late final MapController _mapController;
+  late LatLng _selectedPoint;
+  bool _locating = false;
+  String? _locationWarning;
+
+  @override
+  void initState() {
+    super.initState();
+    _mapController = MapController();
+    _selectedPoint = widget.initialPoint;
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _useMyLocation() async {
+    setState(() {
+      _locating = true;
+      _locationWarning = null;
+    });
+    try {
+      final snapshot =
+          await ref.read(locationGatewayProvider).captureCurrentLocation();
+      if (!mounted) return;
+      if (snapshot == null) {
+        setState(() {
+          _locationWarning =
+              'Lokasi GPS belum tersedia. Pastikan izin lokasi & GPS aktif.';
+        });
+        return;
+      }
+      final target = LatLng(snapshot.lat, snapshot.lng);
+      setState(() {
+        _locationWarning = null;
+        _selectedPoint = target;
+      });
+      _mapController.move(target, 15);
+    } finally {
+      if (mounted) {
+        setState(() => _locating = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final border = CuakColors.borderFor(context);
+    final muted = CuakColors.mutedFor(context);
+    final navyInk = CuakColors.navyInkFor(context);
+    final warnColor = CuakColors.warnFor(context);
+    final warnSoft = CuakColors.warnSoftFor(context);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.all(12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 540, maxWidth: 460),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxHeight < 400;
+              final mapBox = ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: border),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _selectedPoint,
+                      initialZoom: 14,
+                      minZoom: 4,
+                      maxZoom: 19,
+                      onTap: (_, latLng) => setState(() {
+                        _locationWarning = null;
+                        _selectedPoint = latLng;
+                      }),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: AppConfig.cartoPositronTileUrl,
+                        subdomains: AppConfig.cartoSubdomains,
+                        userAgentPackageName: 'id.cuak.find_my_cuak',
+                        maxZoom: 19,
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          Marker(
+                            point: _selectedPoint,
+                            width: 40,
+                            height: 40,
+                            alignment: Alignment.topCenter,
+                            child: const Icon(
+                              Icons.location_on_rounded,
+                              color: CuakColors.sos,
+                              size: 40,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              );
+
+              final contentColumn = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Pilih Pin Lokasi',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Ketuk peta untuk menempatkan pin koordinat.',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  const SizedBox(height: 8),
+                  if (compact)
+                    SizedBox(height: 150, child: mapBox)
+                  else
+                    Expanded(child: mapBox),
+                  if (_locationWarning != null) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: warnSoft,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: warnColor.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.gps_off_rounded,
+                            size: 16,
+                            color: warnColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _locationWarning!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: warnColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${_selectedPoint.latitude.toStringAsFixed(5)}, ${_selectedPoint.longitude.toStringAsFixed(5)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.monoStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: navyInk,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        onPressed: _locating ? null : _useMyLocation,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                        ),
+                        icon: _locating
+                            ? const SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.my_location_rounded, size: 16),
+                        label: const Text(
+                          'Lokasi Saya',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Batal'),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: FilledButton(
+                          onPressed: () =>
+                              Navigator.pop(context, _selectedPoint),
+                          child: const Text(
+                            'Gunakan Lokasi Ini',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              );
+
+              if (compact) {
+                return SingleChildScrollView(child: contentColumn);
+              }
+              return contentColumn;
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _GuideSection extends StatelessWidget {
   const _GuideSection(this.title, this.items);
   final String title;
@@ -557,10 +1146,10 @@ class _GuideSection extends StatelessWidget {
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w800,
             fontSize: 12.5,
-            color: CuakColors.primaryStrong,
+            color: CuakColors.primaryInkFor(context),
           ),
         ),
         const SizedBox(height: 4),

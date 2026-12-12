@@ -1,43 +1,10 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/api_endpoints.dart';
-import '../../../../core/network/dio_provider.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../domain/entities/hazard_entities.dart';
+import '../../domain/repositories/hazard_repository.dart';
 
-enum HazardSourceMode {
-  backendLive,
-  backendSimulation,
-  magmaProxy,
-  localReference;
-
-  String get label => switch (this) {
-        HazardSourceMode.backendLive => 'Live Backend MAGMA',
-        HazardSourceMode.backendSimulation => 'Simulasi Backend (Seed)',
-        HazardSourceMode.magmaProxy => 'Live Proxy MAGMA',
-        HazardSourceMode.localReference => 'Data Referensi Lokal',
-      };
-}
-
-class HazardSnapshot {
-  const HazardSnapshot({
-    required this.volcanoes,
-    required this.earthquakes,
-    required this.groundMovements,
-    required this.fetchedAt,
-    required this.sourceMode,
-    this.isStale = false,
-  });
-
-  final List<VolcanoInfo> volcanoes;
-  final List<EarthquakeInfo> earthquakes;
-  final List<GroundMovementInfo> groundMovements;
-  final DateTime fetchedAt;
-  final HazardSourceMode sourceMode;
-  final bool isStale;
-}
-
-class HazardInfoRepository {
+class HazardInfoRepository implements HazardRepository {
   HazardInfoRepository({
     required Dio backendDio,
     Dio? proxyDio,
@@ -51,6 +18,7 @@ class HazardInfoRepository {
   /// 1) Backend Find My CUAK Sprint 3–4 (`/api/v1/hazards/{volcanoes,earthquakes,ground-movements}`) saat login live.
   /// 2) Proxy MAGMA opsional (`MAGMA_PROXY_BASE_URL`).
   /// 3) Dataset referensi PVMBG lokal saat offline / Mode Preview.
+  @override
   Future<HazardSnapshot> fetchHazards({required bool useLiveBackend}) async {
     if (useLiveBackend) {
       final fromBackend = await _fetchFromCuakBackend();
@@ -398,10 +366,3 @@ class HazardInfoRepository {
         ),
       ];
 }
-
-final hazardInfoRepositoryProvider = Provider<HazardInfoRepository>((ref) {
-  return HazardInfoRepository(
-    backendDio: ref.watch(backendDioProvider),
-    proxyDio: ref.watch(magmaProxyDioProvider),
-  );
-});

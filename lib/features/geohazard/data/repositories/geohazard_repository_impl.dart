@@ -1,11 +1,9 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fpdart/fpdart.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/error/dio_error_mapper.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/network/api_endpoints.dart';
-import '../../../../core/network/dio_provider.dart';
 import '../../../../core/storage/local_cache_service.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../domain/entities/geohazard_assessment.dart';
@@ -43,13 +41,17 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
         ? Map<String, dynamic>.from(rawCache)
         : <String, dynamic>{};
 
-    if (!forceRefresh && cacheMap[coordKey] is Map<String, dynamic>) {
-      final cached = GeohazardAssessment.fromCacheJson(
-        Map<String, dynamic>.from(cacheMap[coordKey] as Map),
-      );
-      final age = DateTime.now().difference(cached.checkedAt);
-      if (age < AppConfig.geohazardCacheTtl) {
-        return Right(cached);
+    if (!forceRefresh && cacheMap[coordKey] is Map) {
+      try {
+        final cached = GeohazardAssessment.fromCacheJson(
+          Map<String, dynamic>.from(cacheMap[coordKey] as Map),
+        );
+        final age = DateTime.now().difference(cached.checkedAt);
+        if (age < AppConfig.geohazardCacheTtl) {
+          return Right(cached);
+        }
+      } catch (_) {
+        // Abaikan cache korup dan ambil ulang dari server.
       }
     }
 
@@ -76,11 +78,15 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
       return Right(assessment);
     } on DioException catch (e) {
       // Jika offline tapi masih ada cache lama, kembalikan dengan label cache (stale-while-revalidate).
-      if (cacheMap[coordKey] is Map<String, dynamic>) {
-        final stale = GeohazardAssessment.fromCacheJson(
-          Map<String, dynamic>.from(cacheMap[coordKey] as Map),
-        );
-        return Right(stale);
+      if (cacheMap[coordKey] is Map) {
+        try {
+          final stale = GeohazardAssessment.fromCacheJson(
+            Map<String, dynamic>.from(cacheMap[coordKey] as Map),
+          );
+          return Right(stale);
+        } catch (_) {
+          // Abaikan cache korup.
+        }
       }
       return Left(mapExceptionToFailure(mapDioException(e)));
     } catch (e) {
@@ -132,10 +138,3 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
     return int.tryParse(value.toString());
   }
 }
-
-final geohazardRepositoryProvider = Provider<GeohazardRepository>((ref) {
-  return GeohazardRepositoryImpl(
-    magmaPublicDio: ref.watch(magmaPublicDioProvider),
-    localCache: ref.watch(localCacheProvider),
-  );
-});
