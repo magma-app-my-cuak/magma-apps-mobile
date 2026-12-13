@@ -157,6 +157,23 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Gunung Merapi'), findsOneWidget);
+        expect(
+          find.text('Aktivitas vulkanik berada pada Level III (Siaga).'),
+          findsNothing,
+        );
+
+        await tester.tap(find.text('Gunung Merapi'));
+        await tester.pumpAndSettle();
+        expect(find.text('Detail Kejadian'), findsOneWidget);
+        expect(
+          find.text('Aktivitas vulkanik berada pada Level III (Siaga).'),
+          findsOneWidget,
+        );
+        expect(find.text('Rekomendasi Resmi PVMBG:'), findsOneWidget);
+        await tester.tap(find.text('Tutup'));
+        await tester.pumpAndSettle();
+        expect(find.text('Detail Kejadian'), findsNothing);
+
         await tester.scrollUntilVisible(
           find.text('Gempa M 5,2 Bantul'),
           200,

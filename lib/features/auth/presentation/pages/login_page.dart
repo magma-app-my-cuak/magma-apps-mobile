@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../../core/config/app_config.dart';
 import '../providers/auth_provider.dart';
 
@@ -201,30 +202,39 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final muted = CuakColors.mutedFor(context);
     final primaryInk = CuakColors.primaryInkFor(context);
 
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [CuakColors.primary, CuakColors.primaryStrong],
+    return LiquidGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [CuakColors.primary, CuakColors.primaryStrong],
+                        ),
+                        borderRadius: BorderRadius.circular(14),
+                        boxShadow: [
+                          BoxShadow(
+                            color: CuakColors.primary.withValues(alpha: 0.36),
+                            blurRadius: 16,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
                       ),
-                      borderRadius: BorderRadius.circular(12),
+                      child: const Icon(
+                        Icons.shield_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.shield_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -263,12 +273,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
               ),
               const SizedBox(height: 18),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+              LiquidGlassCard(
+                borderRadius: BorderRadius.circular(24),
+                blurSigma: 20,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                       InkWell(
                         onTap: () => setState(
                           () => _showBackendForm = !_showBackendForm,
@@ -462,9 +473,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           TextField(
                             controller: _tokenCtrl,
                             obscureText: true,
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'DEMO_MOBILE_TOKEN (min. 32 karakter)',
-                              prefixIcon: Icon(Icons.key_rounded),
+                              prefixIcon: const Icon(Icons.key_rounded),
                               helperText: 'Server: ${AppConfig.backendApiUrl}',
                             ),
                           ),
@@ -516,10 +527,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ],
                   ),
                 ),
-              ),
             ],
           ),
         ),
+      ),
       ),
     );
   }

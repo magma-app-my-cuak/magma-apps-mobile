@@ -6,6 +6,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/app_toast.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../auth/domain/entities/auth_session.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../family_map/domain/entities/family_entities.dart';
@@ -34,8 +36,11 @@ class FamilyCirclePage extends ConsumerWidget {
             name.trim(),
           );
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Grup "${name.trim()}" berhasil dibuat.')),
+        showAppToast(
+          context,
+          message: 'Grup "${name.trim()}" berhasil dibuat.',
+          icon: Icons.group_add_rounded,
+          accentColor: CuakColors.safeInk,
         );
       }
     }
@@ -60,10 +65,11 @@ class FamilyCirclePage extends ConsumerWidget {
           .read(familyWorkspaceControllerProvider.notifier)
           .joinGroupByCode(code);
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(err ?? 'Berhasil bergabung ke grup keluarga!'),
-          ),
+        showAppToast(
+          context,
+          message: err ?? 'Berhasil bergabung ke grup keluarga!',
+          icon: err != null ? Icons.error_outline_rounded : Icons.groups_rounded,
+          accentColor: err != null ? CuakColors.sos : CuakColors.safeInk,
         );
       }
     }
@@ -80,14 +86,13 @@ class FamilyCirclePage extends ConsumerWidget {
         .read(familyWorkspaceControllerProvider.notifier)
         .joinGroupByCode(scanned.trim());
     if (context.mounted) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.clearSnackBars();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            err ?? 'Berhasil bergabung ke grup keluarga via QR!',
-          ),
-        ),
+      showAppToast(
+        context,
+        message: err ?? 'Berhasil bergabung ke grup keluarga via QR!',
+        icon: err != null
+            ? Icons.error_outline_rounded
+            : Icons.qr_code_scanner_rounded,
+        accentColor: err != null ? CuakColors.sos : CuakColors.safeInk,
       );
     }
   }
@@ -97,12 +102,12 @@ class FamilyCirclePage extends ConsumerWidget {
     AuthSession? session,
   ) async {
     if (session == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
+      showAppToast(
+        context,
+        message:
             'Sesi login tidak ditemukan. Masuk terlebih dahulu untuk mengubah profil.',
-          ),
-        ),
+        icon: Icons.lock_outline_rounded,
+        accentColor: CuakColors.warn,
       );
       return;
     }
@@ -116,12 +121,11 @@ class FamilyCirclePage extends ConsumerWidget {
       ),
     );
     if (saved == true && context.mounted) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.clearSnackBars();
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Profil & kontak darurat berhasil diperbarui.'),
-        ),
+      showAppToast(
+        context,
+        message: 'Profil & kontak darurat berhasil diperbarui.',
+        icon: Icons.person_outline_rounded,
+        accentColor: CuakColors.safeInk,
       );
     }
   }
@@ -134,10 +138,16 @@ class FamilyCirclePage extends ConsumerWidget {
     final inviteLink = 'https://cuak.app/join/${group.inviteCode}';
     showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-          child: Column(
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => LiquidGlassBox(
+        variant: LiquidGlassVariant.panel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: Material(
+          type: MaterialType.transparency,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
@@ -179,10 +189,11 @@ class FamilyCirclePage extends ConsumerWidget {
                         Clipboard.setData(
                           ClipboardData(text: group.inviteCode),
                         );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Kode ${group.inviteCode} disalin.'),
-                          ),
+                        showAppToast(
+                          context,
+                          message: 'Kode ${group.inviteCode} disalin.',
+                          icon: Icons.copy_rounded,
+                          accentColor: CuakColors.primaryStrong,
                         );
                       },
                       icon: const Icon(Icons.copy_rounded, size: 17),
@@ -219,12 +230,12 @@ class FamilyCirclePage extends ConsumerWidget {
                         .read(familyWorkspaceControllerProvider.notifier)
                         .rotateInviteCode();
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
+                    showAppToast(
+                      context,
+                      message:
                           'Kode undangan lama dicabut & kode baru dibuat.',
-                        ),
-                      ),
+                      icon: Icons.refresh_rounded,
+                      accentColor: CuakColors.primaryStrong,
                     );
                   },
                   icon: const Icon(Icons.refresh_rounded, size: 16),
@@ -232,6 +243,8 @@ class FamilyCirclePage extends ConsumerWidget {
                 ),
               ],
             ],
+          ),
+        ),
           ),
         ),
       ),
@@ -248,20 +261,28 @@ class FamilyCirclePage extends ConsumerWidget {
     final muted = CuakColors.mutedFor(context);
     final sosColor = CuakColors.sosFor(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Keluarga & Privasi',
-          style: TextStyle(fontWeight: FontWeight.w800),
+    return LiquidGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: LiquidGlassAppBar(
+          title: const Text(
+            'Keluarga & Privasi',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-        children: [
-          // ================= ACTIVE FAMILY CIRCLE =================
-          if (activeGroup == null)
-            Card(
-              child: Padding(
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
+            16,
+            32 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            // ================= ACTIVE FAMILY CIRCLE =================
+            if (activeGroup == null)
+              LiquidGlassCard(
+                variant: LiquidGlassVariant.embossedCard,
                 padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -336,13 +357,12 @@ class FamilyCirclePage extends ConsumerWidget {
                     ),
                   ],
                 ),
-              ),
             )
           else
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
+            LiquidGlassCard(
+              variant: LiquidGlassVariant.embossedCard,
+              padding: const EdgeInsets.all(16),
+              child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -444,7 +464,6 @@ class FamilyCirclePage extends ConsumerWidget {
                     ),
                   ],
                 ),
-              ),
             ),
 
           const SizedBox(height: 16),
@@ -459,7 +478,8 @@ class FamilyCirclePage extends ConsumerWidget {
             style: TextStyle(fontSize: 12, color: muted),
           ),
           const SizedBox(height: 8),
-          Card(
+          LiquidGlassCard(
+            variant: LiquidGlassVariant.embossedCard,
             child: Column(
               children: LocationSharingMode.values.map((mode) {
                 return RadioListTile<LocationSharingMode>(
@@ -495,10 +515,10 @@ class FamilyCirclePage extends ConsumerWidget {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
           const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
+          LiquidGlassCard(
+            variant: LiquidGlassVariant.embossedCard,
+            padding: const EdgeInsets.all(14),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
@@ -551,22 +571,22 @@ class FamilyCirclePage extends ConsumerWidget {
                               .refreshFcmToken();
                           if (!context.mounted) return;
                           if (token == null || token.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
+                            showAppToast(
+                              context,
+                              message:
                                   'Token FCM belum tersedia (pastikan google-services.json terpasang & terhubung internet).',
-                                ),
-                              ),
+                              icon: Icons.notifications_off_outlined,
+                              accentColor: CuakColors.warn,
                             );
                           } else {
                             await Clipboard.setData(ClipboardData(text: token));
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
+                              showAppToast(
+                                context,
+                                message:
                                     'Token FCM disalin! Bisa dites lewat Firebase Console → Messaging.',
-                                  ),
-                                ),
+                                icon: Icons.copy_rounded,
+                                accentColor: CuakColors.primaryStrong,
                               );
                             }
                           }
@@ -578,12 +598,12 @@ class FamilyCirclePage extends ConsumerWidget {
                   ),
                 ],
               ),
-            ),
           ),
 
           const SizedBox(height: 16),
           // ================= MODE SINYAL LEMAH & PROFIL =================
-          Card(
+          LiquidGlassCard(
+            variant: LiquidGlassVariant.embossedCard,
             child: Column(
               children: [
                 SwitchListTile(
@@ -635,6 +655,7 @@ class FamilyCirclePage extends ConsumerWidget {
             ),
           ),
         ],
+        ),
       ),
     );
   }
@@ -889,15 +910,12 @@ class _QrInviteScannerPageState extends State<_QrInviteScannerPage> {
                 await _controller.toggleTorch();
               } catch (_) {
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context)
-                  ..clearSnackBars()
-                  ..showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Lampu kilat tidak tersedia pada perangkat ini.',
-                      ),
-                    ),
-                  );
+                showAppToast(
+                  context,
+                  message: 'Lampu kilat tidak tersedia pada perangkat ini.',
+                  icon: Icons.flashlight_off_rounded,
+                  accentColor: CuakColors.warn,
+                );
               }
             },
             icon: const Icon(Icons.flashlight_on_rounded),

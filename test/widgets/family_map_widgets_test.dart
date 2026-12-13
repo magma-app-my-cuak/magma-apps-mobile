@@ -36,7 +36,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('FloatingCircleBar renders without overflow in Light & Dark mode and triggers callbacks', (tester) async {
+  testWidgets('FloatingCircleBar renders without overflow in Light & Dark mode and triggers group selection', (tester) async {
     setNarrowViewport(tester);
     final groups = [
       const FamilyGroup(
@@ -48,8 +48,6 @@ void main() {
     ];
 
     for (final theme in [AppTheme.light, AppTheme.dark]) {
-      var layersTapped = false;
-      var gpsTapped = false;
       await tester.pumpWidget(
         wrapNarrow(
           theme,
@@ -60,20 +58,16 @@ void main() {
             pendingCount: 2,
             lastUpdatedAt: DateTime.now(),
             onSelectGroup: (_) {},
-            onOpenLayers: () => layersTapped = true,
-            onUpdateGps: () => gpsTapped = true,
           ),
         ),
       );
       await tester.pump();
-      await tester.tap(find.byIcon(Icons.layers_rounded));
-      await tester.tap(find.byIcon(Icons.my_location_rounded));
-      expect(layersTapped, isTrue);
-      expect(gpsTapped, isTrue);
+      expect(find.byType(BackdropFilter), findsAtLeastNWidgets(1));
+      expect(find.text('Keluarga Santoso Panjang Banget'), findsOneWidget);
     }
   });
 
-  testWidgets('FamilyActionSheet renders without overflow in Light & Dark mode at 320px width', (tester) async {
+  testWidgets('FamilyActionSheet sticks at 3/8, renders map buttons top-right above sheet, and handles actions at 320px width', (tester) async {
     setNarrowViewport(tester);
     final members = [
       FamilyMember(
@@ -100,6 +94,8 @@ void main() {
       var safePressed = false;
       var sosPressed = false;
       var pingPressed = false;
+      var layersTapped = false;
+      var gpsTapped = false;
       await tester.pumpWidget(
         wrapNarrow(
           theme,
@@ -113,23 +109,58 @@ void main() {
                 onTriggerSos: () => sosPressed = true,
                 onSendPing: () => pingPressed = true,
                 onTapMember: (_) {},
+                onOpenLayers: () => layersTapped = true,
+                onUpdateGps: () => gpsTapped = true,
               ),
             ],
           ),
         ),
       );
       await tester.pump();
+      expect(find.byType(BackdropFilter), findsAtLeastNWidgets(3));
+
+      final sheet = tester.widget<DraggableScrollableSheet>(
+        find.byType(DraggableScrollableSheet),
+      );
+      expect(sheet.initialChildSize, 0.375);
+      expect(sheet.minChildSize, 0.375);
+
+      final sheetTop = tester.getTopLeft(find.byType(CustomScrollView)).dy;
+      final layersRect = tester.getRect(find.byIcon(Icons.layers_rounded));
+      final gpsRect = tester.getRect(find.byIcon(Icons.my_location_rounded));
+      final amanRect = tester.getRect(find.bySemanticsLabel('SAYA AMAN'));
+      final sosButton = find.bySemanticsLabel('Tombol Darurat SOS');
+      final sosRect = tester.getRect(sosButton);
+      expect(layersRect.bottom, lessThanOrEqualTo(gpsRect.top));
+      expect(gpsRect.bottom, lessThanOrEqualTo(amanRect.top));
+      expect(gpsRect.bottom, lessThanOrEqualTo(sosRect.top));
+      expect(amanRect.bottom, lessThanOrEqualTo(sheetTop));
+      expect(sosRect.bottom, lessThanOrEqualTo(sheetTop));
+      expect((layersRect.center.dx - gpsRect.center.dx).abs(), lessThan(2.0));
+      expect(gpsRect.left, greaterThan(240));
+      expect(sosRect.width, greaterThan(amanRect.width));
+      expect(sosRect.left, greaterThan(amanRect.right));
+      expect(
+        ((amanRect.left + sosRect.right) / 2 - 160).abs(),
+        lessThan(24),
+      );
+
+      await tester.tap(find.byIcon(Icons.layers_rounded));
+      await tester.tap(find.byIcon(Icons.my_location_rounded));
+      expect(layersTapped, isTrue);
+      expect(gpsTapped, isTrue);
+
       await tester.tap(find.text('SAYA AMAN'));
       expect(safePressed, isTrue);
 
       await tester.tap(find.text('Ping'));
       expect(pingPressed, isTrue);
 
-      // Accessibility semantics present on hold-to-trigger SOS button.
-      expect(find.bySemanticsLabel('Tombol Darurat SOS'), findsOneWidget);
+      // Accessibility semantics present on floating circular hold-to-trigger SOS button.
+      expect(sosButton, findsOneWidget);
 
       // Brief tap on SOS must NOT trigger SOS; must show brief-tap hint.
-      await tester.tap(find.text('SOS'));
+      await tester.tap(sosButton);
       await tester.pump();
       expect(sosPressed, isFalse);
       expect(
@@ -139,7 +170,7 @@ void main() {
 
       // Holding for < 2s does not trigger yet; holding >= 2000ms triggers onTriggerSos.
       final sosGesture = await tester.startGesture(
-        tester.getCenter(find.text('SOS')),
+        tester.getCenter(sosButton),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
@@ -199,8 +230,6 @@ void main() {
             pendingCount: 0,
             lastUpdatedAt: DateTime.now(),
             onSelectGroup: (_) {},
-            onOpenLayers: () {},
-            onUpdateGps: () {},
           ),
         ),
       );

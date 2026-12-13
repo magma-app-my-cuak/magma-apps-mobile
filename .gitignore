@@ -123,6 +123,7 @@ app.*.symbols
 !/dev/ci/**/Gemfile.lock
 
 # Local secrets / dart-define config (never commit)
+.env
 env.local.json
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist

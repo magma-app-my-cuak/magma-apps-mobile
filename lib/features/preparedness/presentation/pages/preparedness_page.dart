@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/app_toast.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../family_map/domain/entities/family_entities.dart';
@@ -45,12 +47,12 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
         lng > 180 ||
         result.label.trim().isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
+        showAppToast(
+          context,
+          message:
               'Isi nama lokasi serta koordinat lat (-90..90) & lng (-180..180) yang valid.',
-            ),
-          ),
+          icon: Icons.warning_amber_rounded,
+          accentColor: CuakColors.warn,
         );
       }
       return;
@@ -67,12 +69,12 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           isAssemblyPoint: result.isAssembly,
         );
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
+      showAppToast(
+        context,
+        message:
             '${place.label}: ${place.validationStatus.label} (${place.geohazard?.humanSummary ?? "Offline"})',
-          ),
-        ),
+        icon: Icons.add_location_alt_rounded,
+        accentColor: CuakColors.safeInk,
       );
     }
   }
@@ -117,12 +119,13 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
         .read(placesControllerProvider.notifier)
         .deletePlace(place.id);
     if (mounted) {
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.clearSnackBars();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(err ?? 'Lokasi "${place.label}" dihapus.'),
-        ),
+      showAppToast(
+        context,
+        message: err ?? 'Lokasi "${place.label}" dihapus.',
+        icon: err != null
+            ? Icons.error_outline_rounded
+            : Icons.delete_outline_rounded,
+        accentColor: err != null ? CuakColors.sos : CuakColors.primaryStrong,
       );
     }
   }
@@ -134,56 +137,45 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     final offlineSync = ref.watch(offlineSyncControllerProvider);
     final guideRepo = ref.watch(offlineGuideRepositoryProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Siaga & Kesiapsiagaan',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          if (_segment == 0)
-            IconButton(
-              tooltip: 'Tambah Lokasi / Titik Kumpul',
-              onPressed: _openAddPlaceDialog,
-              icon: const Icon(Icons.add_location_alt_rounded),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-            child: SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(
-                  value: 0,
-                  label: Text(
-                    'Lokasi',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  label: Text(
-                    'Log Darurat',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                ButtonSegment(
-                  value: 2,
-                  label: Text(
-                    'Offline',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-              selected: {_segment},
-              onSelectionChanged: (s) => setState(() => _segment = s.first),
-            ),
+    return LiquidGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBodyBehindAppBar: true,
+        appBar: LiquidGlassAppBar(
+          title: const Text(
+            'Siaga & Kesiapsiagaan',
+            style: TextStyle(fontWeight: FontWeight.w800),
           ),
+          actions: [
+            if (_segment == 0)
+              IconButton(
+                tooltip: 'Tambah Lokasi / Titik Kumpul',
+                onPressed: _openAddPlaceDialog,
+                color: CuakColors.primaryInkFor(context),
+                icon: const Icon(Icons.add_location_alt_rounded),
+              ),
+          ],
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                MediaQuery.paddingOf(context).top + kToolbarHeight + 8,
+                16,
+                8,
+              ),
+              child: LiquidGlassSegmentControl<int>(
+                selectedValue: _segment,
+                onChanged: (val) => setState(() => _segment = val),
+                options: const [
+                  LiquidGlassSegmentOption(value: 0, label: 'Lokasi'),
+                  LiquidGlassSegmentOption(value: 1, label: 'Log Darurat'),
+                  LiquidGlassSegmentOption(value: 2, label: 'Offline'),
+                ],
+              ),
+            ),
           Expanded(
             child: switch (_segment) {
               0 => _buildPlacesTab(context, placesState),
@@ -197,6 +189,7 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -209,11 +202,15 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     final offlineSoft = CuakColors.offlineSoftFor(context);
     final primaryInk = CuakColors.primaryInkFor(context);
     final primarySoft = CuakColors.primarySoftFor(context);
-    final border = CuakColors.borderFor(context);
     final muted = CuakColors.mutedFor(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        28 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         ...placesState.places.map((p) {
           final statusColor = switch (p.validationStatus) {
@@ -229,17 +226,12 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
 
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-                side: BorderSide(
-                  color: p.isAssemblyPoint ? safeColor : border,
-                  width: p.isAssemblyPoint ? 1.8 : 1,
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
+            child: LiquidGlassCard(
+              variant: LiquidGlassVariant.embossedCard,
+              borderColor: p.isAssemblyPoint ? safeColor : null,
+              rimWidth: p.isAssemblyPoint ? 1.8 : 1.15,
+              padding: const EdgeInsets.all(14),
+              child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
@@ -337,9 +329,21 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: OutlinedButton.icon(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: CuakColors.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
+                              ),
+                            ),
                             onPressed: () => _navigateTo(p.lat, p.lng),
-                            icon: const Icon(Icons.directions_rounded, size: 17),
+                            icon: const Icon(
+                              Icons.directions_rounded,
+                              size: 17,
+                              color: Colors.white,
+                            ),
                             label: const Text(
                               'Arahkan',
                               maxLines: 1,
@@ -351,19 +355,17 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                         Expanded(
                           child: OutlinedButton.icon(
                             onPressed: () async {
-                              final messenger = ScaffoldMessenger.of(context);
                               await ref
                                   .read(placesControllerProvider.notifier)
                                   .revalidatePlace(p.id);
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Rapor KRB "${p.label}" diperbarui dari MAGMA.',
-                                    ),
-                                  ),
-                                );
-                              }
+                              if (!context.mounted) return;
+                              showAppToast(
+                                context,
+                                message:
+                                    'Rapor KRB "${p.label}" diperbarui dari MAGMA.',
+                                icon: Icons.fact_check_rounded,
+                                accentColor: CuakColors.primaryStrong,
+                              );
                             },
                             icon: const Icon(Icons.refresh_rounded, size: 17),
                             label: const Text(
@@ -377,7 +379,6 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
                     ),
                   ],
                 ),
-              ),
             ),
           );
         }),
@@ -402,52 +403,53 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     final safeColor = CuakColors.safeFor(context);
     final sosColor = CuakColors.sosFor(context);
     final warnColor = CuakColors.warnFor(context);
-    final warnSoft = CuakColors.warnSoftFor(context);
     final navyInk = CuakColors.navyInkFor(context);
     final muted = CuakColors.mutedFor(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        28 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         if (offlineSync.pendingQueue.isNotEmpty) ...[
-          Card(
-            color: warnSoft,
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  Icon(Icons.cloud_upload_rounded, color: warnColor),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '${offlineSync.pendingQueue.length} check-in/SOS tersimpan lokal menunggu sinyal.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                        color: warnColor,
-                      ),
+          LiquidGlassCard(
+            variant: LiquidGlassVariant.embossedCard,
+            tintColor: warnColor,
+            borderColor: warnColor.withValues(alpha: 0.38),
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(Icons.cloud_upload_rounded, color: warnColor),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${offlineSync.pendingQueue.length} check-in/SOS tersimpan lokal menunggu sinyal.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: warnColor,
                     ),
                   ),
-                  TextButton(
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final count = await ref
-                          .read(familyWorkspaceControllerProvider.notifier)
-                          .flushOfflineQueue();
-                      if (mounted) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '$count antrean berhasil disinkronkan.',
-                            ),
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Kirim'),
-                  ),
-                ],
-              ),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    final count = await ref
+                        .read(familyWorkspaceControllerProvider.notifier)
+                        .flushOfflineQueue();
+                    if (!context.mounted) return;
+                    showAppToast(
+                      context,
+                      message: '$count antrean berhasil disinkronkan.',
+                      icon: Icons.cloud_done_rounded,
+                      accentColor: CuakColors.safeInk,
+                    );
+                  },
+                  child: const Text('Kirim'),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -465,7 +467,8 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           };
           return Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
+            child: LiquidGlassCard(
+              variant: LiquidGlassVariant.embossedCard,
               child: ListTile(
                 leading: CircleAvatar(
                   radius: 18,
@@ -522,19 +525,27 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
     List<EmergencyHotline> hotlines,
     List<OfflineSafetyGuide> guides,
   ) {
+    final isDark = CuakColors.isDark(context);
     final safeColor = CuakColors.safeFor(context);
     final safeSoft = CuakColors.safeSoftFor(context);
     final sosColor = CuakColors.sosFor(context);
+    final sosSoft = CuakColors.sosSoftFor(context);
+    final border = CuakColors.borderFor(context);
     final muted = CuakColors.mutedFor(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        28 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: safeSoft,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: safeColor.withValues(alpha: 0.35)),
           ),
           child: Row(
@@ -555,24 +566,69 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
           ),
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Nomor Darurat Cepat (Panggilan Langsung)',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: hotlines
-              .map(
-                (h) => ActionChip(
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  avatar: Icon(Icons.call_rounded, size: 16, color: sosColor),
-                  label: Text('${h.number} · ${h.label}'),
-                  onPressed: () => _callHotline(h.number),
+        LiquidGlassCard(
+          variant: LiquidGlassVariant.embossedCard,
+          cornerAccentColor: sosColor,
+          cornerAccentAlpha: isDark ? 0.16 : 0.12,
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: sosSoft,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: sosColor.withValues(alpha: 0.25),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.phone_in_talk_rounded,
+                      size: 18,
+                      color: sosColor,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Nomor Darurat Cepat (Panggilan Langsung)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Ketuk layanan di bawah untuk panggilan cepat 24 jam',
+                          style: TextStyle(fontSize: 11.5, color: muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < hotlines.length; i++) ...[
+                _EmergencyHotlineTile(
+                  hotline: hotlines[i],
+                  isDark: isDark,
+                  sosColor: sosColor,
+                  sosSoft: sosSoft,
+                  borderColor: border,
+                  mutedColor: muted,
+                  onTap: () => _callHotline(hotlines[i].number),
                 ),
-              )
-              .toList(),
+                if (i < hotlines.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         const Text(
@@ -583,8 +639,11 @@ class _PreparednessPageState extends ConsumerState<PreparednessPage> {
         ...guides.map(
           (g) => Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
+            child: LiquidGlassCard(
+              variant: LiquidGlassVariant.embossedCard,
               child: ExpansionTile(
+                shape: const Border(),
+                collapsedShape: const Border(),
                 title: Text(
                   g.title,
                   style: const TextStyle(
@@ -1127,6 +1186,111 @@ class _MapPinPickerDialogState extends ConsumerState<_MapPinPickerDialog> {
               }
               return contentColumn;
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmergencyHotlineTile extends StatelessWidget {
+  const _EmergencyHotlineTile({
+    required this.hotline,
+    required this.isDark,
+    required this.sosColor,
+    required this.sosSoft,
+    required this.borderColor,
+    required this.mutedColor,
+    required this.onTap,
+  });
+
+  final EmergencyHotline hotline;
+  final bool isDark;
+  final Color sosColor;
+  final Color sosSoft;
+  final Color borderColor;
+  final Color mutedColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.05)
+                : Colors.white.withValues(alpha: 0.72),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : borderColor.withValues(alpha: 0.75),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                constraints: const BoxConstraints(minWidth: 52, minHeight: 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: sosSoft,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: sosColor.withValues(alpha: 0.25)),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  hotline.number,
+                  style: AppTheme.monoStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: sosColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hotline.label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hotline.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: mutedColor),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: sosSoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.call_rounded,
+                  size: 18,
+                  color: sosColor,
+                ),
+              ),
+            ],
           ),
         ),
       ),

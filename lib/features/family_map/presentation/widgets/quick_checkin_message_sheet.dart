@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 
 class QuickCheckinMessageSheet extends StatefulWidget {
   const QuickCheckinMessageSheet({super.key});
@@ -25,15 +26,20 @@ class _QuickCheckinMessageSheetState extends State<QuickCheckinMessageSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 24,
-        ),
-        child: Column(
+    return LiquidGlassBox(
+      variant: LiquidGlassVariant.panel,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 24,
+            ),
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -68,6 +74,8 @@ class _QuickCheckinMessageSheetState extends State<QuickCheckinMessageSheet> {
               child: const Text('Kirim Pesan Check-In'),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );

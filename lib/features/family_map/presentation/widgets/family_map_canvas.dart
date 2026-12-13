@@ -177,7 +177,7 @@ class FamilyMapCanvas extends StatelessWidget {
                     ),
                     child: const Icon(
                       Icons.flag_rounded,
-                      color: Colors.white,
+                      color: CuakColors.safeOnColor,
                       size: 20,
                     ),
                   ),
@@ -215,7 +215,7 @@ class FamilyMapCanvas extends StatelessWidget {
                             color: Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: MemberStatusBadge.foregroundFor(
+                              color: MemberStatusBadge.avatarBackgroundFor(
                                 m.displayStatus,
                               ),
                               width: 3,
@@ -230,13 +230,16 @@ class FamilyMapCanvas extends StatelessWidget {
                           ),
                           child: CircleAvatar(
                             radius: 17,
-                            backgroundColor: MemberStatusBadge.foregroundFor(
+                            backgroundColor:
+                                MemberStatusBadge.avatarBackgroundFor(
                               m.displayStatus,
                             ),
                             child: Text(
                               m.initials,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: MemberStatusBadge.avatarForegroundFor(
+                                  m.displayStatus,
+                                ),
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
                               ),

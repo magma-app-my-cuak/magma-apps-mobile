@@ -23,7 +23,7 @@ class FirebaseAuthDataSource {
     required String password,
   }) async {
     if (!FirebaseBootstrap.isReady) {
-      return const Left(
+      return Left(
         ValidationFailure(
           'Konfigurasi Firebase belum dipasang. Letakkan google-services.json dari project "${AppConfig.firebaseProjectId}" (package: id.cuak.find_my_cuak) di android/app/google-services.json lalu rebuild.',
         ),
@@ -62,7 +62,7 @@ class FirebaseAuthDataSource {
     required String displayName,
   }) async {
     if (!FirebaseBootstrap.isReady) {
-      return const Left(
+      return Left(
         ValidationFailure(
           'Konfigurasi Firebase belum dipasang. Letakkan google-services.json dari project "${AppConfig.firebaseProjectId}" (package: id.cuak.find_my_cuak) di android/app/google-services.json lalu rebuild.',
         ),
@@ -102,7 +102,7 @@ class FirebaseAuthDataSource {
 
   Future<Either<Failure, FirebaseAuthResult>> signInWithGoogle() async {
     if (!FirebaseBootstrap.isReady) {
-      return const Left(
+      return Left(
         ValidationFailure(
           'Konfigurasi Firebase belum dipasang. Letakkan google-services.json dari project "${AppConfig.firebaseProjectId}" di android/app/google-services.json lalu rebuild.',
         ),

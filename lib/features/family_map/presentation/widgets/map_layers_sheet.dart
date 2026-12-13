@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../../core/config/app_config.dart';
 
 class MapLayersSheet extends StatefulWidget {
@@ -46,10 +47,15 @@ class _MapLayersSheetState extends State<MapLayersSheet> {
   Widget build(BuildContext context) {
     final muted = CuakColors.mutedFor(context);
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: Column(
+    return LiquidGlassBox(
+      variant: LiquidGlassVariant.panel,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -121,6 +127,8 @@ class _MapLayersSheetState extends State<MapLayersSheet> {
               ),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );
