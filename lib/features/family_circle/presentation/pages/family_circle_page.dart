@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../app/widgets/app_toast.dart';
 import '../../../../app/widgets/liquid_glass_box.dart';
@@ -509,95 +508,45 @@ class FamilyCirclePage extends ConsumerWidget {
           ),
 
           const SizedBox(height: 16),
-          // ================= NOTIFIKASI & FCM (PRD FR-04.4) =================
+          // ================= NOTIFIKASI DARURAT & BENCANA (PRD FR-04.4) =================
           const Text(
-            'Notifikasi & Push FCM',
+            'Notifikasi Darurat & Bencana',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
           const SizedBox(height: 8),
           LiquidGlassCard(
             variant: LiquidGlassVariant.embossedCard,
             padding: const EdgeInsets.all(14),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '3 Channel Aktif: Darurat Keluarga (SOS) · Peringatan Bencana (MAGMA) · Informasi',
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.notifications_active_rounded,
+                  color: primaryInk,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          await ref
-                              .read(notificationGatewayProvider)
-                              .showSosNotification(
-                                title: '🚨 Uji Darurat SOS Keluarga',
-                                body:
-                                    'Raka membutuhkan bantuan di Kaliurang (6,2 km G. Merapi).',
-                              );
-                        },
-                        icon: Icon(
-                          Icons.sos_rounded,
-                          size: 16,
-                          color: sosColor,
+                      const Text(
+                        'Peringatan Real-Time Aktif',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
                         ),
-                        label: const Text('Uji Notif SOS'),
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          await ref
-                              .read(notificationGatewayProvider)
-                              .showHazardAlertNotification(
-                                title: '⚠️ Peringatan MAGMA: G. Merapi Siaga',
-                                body:
-                                    'Rekomendasi PVMBG: jauhi radius 7 km sektor selatan–barat daya.',
-                              );
-                        },
-                        icon: Icon(
-                          Icons.notifications_active_rounded,
-                          size: 16,
-                          color: primaryInk,
-                        ),
-                        label: const Text('Uji Notif Bencana'),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () async {
-                          final token = await ref
-                              .read(notificationGatewayProvider)
-                              .refreshFcmToken();
-                          if (!context.mounted) return;
-                          if (token == null || token.isEmpty) {
-                            showAppToast(
-                              context,
-                              message:
-                                  'Token FCM belum tersedia (pastikan google-services.json terpasang & terhubung internet).',
-                              icon: Icons.notifications_off_outlined,
-                              accentColor: CuakColors.warn,
-                            );
-                          } else {
-                            await Clipboard.setData(ClipboardData(text: token));
-                            if (context.mounted) {
-                              showAppToast(
-                                context,
-                                message:
-                                    'Token FCM disalin! Bisa dites lewat Firebase Console → Messaging.',
-                                icon: Icons.copy_rounded,
-                                accentColor: CuakColors.primaryStrong,
-                              );
-                            }
-                          }
-                        },
-                        icon: const Icon(Icons.copy_rounded, size: 16),
-                        label: const Text('Salin Token FCM'),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Mencakup kanal Darurat Keluarga (SOS), Peringatan Bencana (MAGMA Indonesia), dan Informasi Check-in.',
+                        style: TextStyle(fontSize: 12, color: muted),
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
+            ),
           ),
 
           const SizedBox(height: 16),
@@ -628,7 +577,7 @@ class FamilyCirclePage extends ConsumerWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(
-                    'Kontak Darurat: ${(session == null || session.emergencyContact.trim().isEmpty) ? "-" : session.emergencyContact}\nSesi: ${session?.isOfflinePreview == true ? "Mode Demo Preview" : "Live Backend JWT"}',
+                    'Kontak Darurat: ${(session == null || session.emergencyContact.trim().isEmpty) ? "Belum diatur" : session.emergencyContact}',
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: IconButton(

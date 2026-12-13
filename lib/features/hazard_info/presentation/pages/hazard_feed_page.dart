@@ -766,7 +766,7 @@ class _VolcanoCard extends StatelessWidget {
           volcano.updatedAtLabel,
           lowSignalMode
               ? '• CCTV nonaktif (Hemat Sinyal)'
-              : '• Visual CCTV: ${volcano.visualImageUrl != null ? "Tersedia" : "Menunggu Proxy"}',
+              : '• Visual CCTV: ${volcano.visualImageUrl != null ? "Tersedia" : "Tidak tersedia"}',
         ],
         nearestFamilyLabel: nearestFamilyLabel,
       ),

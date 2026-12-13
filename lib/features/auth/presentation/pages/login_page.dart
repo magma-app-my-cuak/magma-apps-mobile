@@ -4,10 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../app/widgets/liquid_glass_box.dart';
-import '../../../../core/config/app_config.dart';
 import '../providers/auth_provider.dart';
-
-enum _BackendAuthMode { firebaseEmail, demoToken }
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -17,14 +14,11 @@ class LoginPage extends ConsumerStatefulWidget {
 }
 
 class _LoginPageState extends ConsumerState<LoginPage> {
-  final _nameCtrl = TextEditingController(text: 'Budi Santoso');
+  final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
-  final _tokenCtrl = TextEditingController(text: AppConfig.demoMobileToken);
 
-  _BackendAuthMode _authMode = _BackendAuthMode.firebaseEmail;
   bool _isRegisterMode = false;
-  bool _showBackendForm = true;
   bool _busy = false;
   String? _error;
 
@@ -33,7 +27,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     _nameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
-    _tokenCtrl.dispose();
     super.dispose();
   }
 
@@ -97,21 +90,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  Future<void> _handleDemoPreview() async {
-    await _showPrePermissionThenEnter(() async {
-      setState(() {
-        _busy = true;
-        _error = null;
-      });
-      await ref.read(authControllerProvider.notifier).loginDemoPreview(
-            displayName: _nameCtrl.text.trim().isEmpty
-                ? 'Budi Santoso'
-                : _nameCtrl.text.trim(),
-          );
-      if (mounted) setState(() => _busy = false);
-    });
-  }
-
   Future<void> _handleFirebaseEmailSubmit() async {
     final email = _emailCtrl.text.trim();
     final password = _passwordCtrl.text;
@@ -168,37 +146,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     });
   }
 
-  Future<void> _handleDemoTokenSubmit() async {
-    final token = _tokenCtrl.text.trim();
-    if (token.isEmpty) {
-      setState(() => _error = 'DEMO_MOBILE_TOKEN tidak boleh kosong.');
-      return;
-    }
-    await _showPrePermissionThenEnter(() async {
-      setState(() {
-        _busy = true;
-        _error = null;
-      });
-      final err =
-          await ref.read(authControllerProvider.notifier).loginWithBackend(
-                demoToken: token,
-                displayName: _nameCtrl.text.trim().isEmpty
-                    ? 'Budi Santoso'
-                    : _nameCtrl.text.trim(),
-              );
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = err;
-        });
-      }
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final firebaseReady = ref.watch(firebaseReadyProvider);
     final muted = CuakColors.mutedFor(context);
     final primaryInk = CuakColors.primaryInkFor(context);
 
@@ -280,252 +230,147 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                      InkWell(
-                        onTap: () => setState(
-                          () => _showBackendForm = !_showBackendForm,
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Masuk Akun Keluarga',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Firebase: ${AppConfig.firebaseProjectId} · ${firebaseReady ? "Siap" : "Menunggu google-services.json"}',
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: firebaseReady
-                                            ? CuakColors.safeFor(context)
-                                            : muted,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Icon(
-                                _showBackendForm
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded,
-                              ),
-                            ],
-                          ),
+                    Text(
+                      _isRegisterMode
+                          ? 'Daftar Akun Keluarga'
+                          : 'Masuk Akun Keluarga',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Masuk dengan email atau akun Google untuk terhubung bersama keluarga.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_isRegisterMode) ...[
+                      TextField(
+                        controller: _nameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Nama Lengkap',
+                          hintText: 'Contoh: Budi Santoso',
+                          prefixIcon: Icon(Icons.person_outline_rounded),
                         ),
                       ),
-                      if (_showBackendForm) ...[
-                        const SizedBox(height: 12),
-                        SegmentedButton<_BackendAuthMode>(
-                          segments: const [
-                            ButtonSegment(
-                              value: _BackendAuthMode.firebaseEmail,
-                              label: Text(
-                                'Email Firebase',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: 10),
+                    ],
+                    TextField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.email_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _passwordCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Kata Sandi',
+                        prefixIcon: Icon(Icons.lock_outline_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _handleFirebaseEmailSubmit,
+                      icon: _busy
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: theme.colorScheme.onPrimary,
                               ),
-                            ),
-                            ButtonSegment(
-                              value: _BackendAuthMode.demoToken,
-                              label: Text(
-                                'Demo Token BE',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                          selected: {_authMode},
-                          onSelectionChanged: (set) => setState(() {
-                            _authMode = set.first;
-                            _error = null;
-                          }),
-                        ),
-                        const SizedBox(height: 12),
-                        if (_authMode == _BackendAuthMode.firebaseEmail) ...[
-                          if (_isRegisterMode) ...[
-                            TextField(
-                              controller: _nameCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Nama Lengkap',
-                                prefixIcon: Icon(Icons.person_outline_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                          TextField(
-                            controller: _emailCtrl,
-                            keyboardType: TextInputType.emailAddress,
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
-                              prefixIcon: Icon(Icons.email_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _passwordCtrl,
-                            obscureText: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Kata Sandi',
-                              prefixIcon: Icon(Icons.lock_outline_rounded),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: _busy ? null : _handleFirebaseEmailSubmit,
-                            icon: _busy
-                                ? SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: theme.colorScheme.onPrimary,
-                                    ),
-                                  )
-                                : const Icon(Icons.login_rounded),
-                            label: Text(
-                              _isRegisterMode
-                                  ? 'Daftar & Masuk (Firebase → BE)'
-                                  : 'Masuk (Firebase → BE)',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              _isRegisterMode = !_isRegisterMode;
-                              _error = null;
-                            }),
-                            child: Text(
-                              _isRegisterMode
-                                  ? 'Sudah punya akun? Masuk di sini'
-                                  : 'Belum punya akun? Daftar sekarang',
-                            ),
-                          ),
+                            )
+                          : const Icon(Icons.login_rounded),
+                      label: Text(
+                        _isRegisterMode ? 'Daftar & Masuk' : 'Masuk',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _isRegisterMode = !_isRegisterMode;
+                        _error = null;
+                      }),
+                      child: Text(
+                        _isRegisterMode
+                            ? 'Sudah punya akun? Masuk di sini'
+                            : 'Belum punya akun? Daftar sekarang',
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          const Expanded(child: Divider()),
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                const Expanded(child: Divider()),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                  child: Text(
-                                    'atau',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: muted,
-                                    ),
-                                  ),
-                                ),
-                                const Expanded(child: Divider()),
-                              ],
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(
+                              'atau',
+                              style: TextStyle(fontSize: 12, color: muted),
                             ),
                           ),
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: CuakColors.surfaceFor(context),
-                              foregroundColor: theme.colorScheme.onSurface,
-                              side: BorderSide(
-                                color: CuakColors.borderFor(context),
-                              ),
-                            ),
-                            onPressed: _busy ? null : _handleGoogleSignIn,
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _GoogleLogoMark(size: 20),
-                                SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    'Masuk dengan Google',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style:
-                                        TextStyle(fontWeight: FontWeight.w700),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else ...[
-                          TextField(
-                            controller: _nameCtrl,
-                            decoration: const InputDecoration(
-                              labelText: 'Nama Tampilan',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _tokenCtrl,
-                            obscureText: true,
-                            decoration: InputDecoration(
-                              labelText: 'DEMO_MOBILE_TOKEN (min. 32 karakter)',
-                              prefixIcon: const Icon(Icons.key_rounded),
-                              helperText: 'Server: ${AppConfig.backendApiUrl}',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          FilledButton.icon(
-                            onPressed: _busy ? null : _handleDemoTokenSubmit,
-                            icon: const Icon(Icons.vpn_key_rounded),
-                            label: const Text(
-                              'Login via POST /api/v1/auth/login',
+                          const Expanded(child: Divider()),
+                        ],
+                      ),
+                    ),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: CuakColors.surfaceFor(context),
+                        foregroundColor: theme.colorScheme.onSurface,
+                        side: BorderSide(
+                          color: CuakColors.borderFor(context),
+                        ),
+                      ),
+                      onPressed: _busy ? null : _handleGoogleSignIn,
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _GoogleLogoMark(size: 20),
+                          SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Masuk dengan Google',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
-                        if (_error != null) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: CuakColors.sosSoftFor(context),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: CuakColors.sosFor(context)
-                                    .withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Text(
-                              _error!,
-                              style: TextStyle(
-                                color: CuakColors.sosFor(context),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                      const Divider(height: 28),
-                      OutlinedButton.icon(
-                        onPressed: _busy ? null : _handleDemoPreview,
-                        icon: const Icon(Icons.map_rounded),
-                        label: const Text('Masuk Mode Preview'),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Mode preview langsung membuka peta CARTO, WMS PVMBG, dan cek live /public/geohazard/my-location.',
-                        style: TextStyle(fontSize: 11.5, color: muted),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: CuakColors.sosSoftFor(context),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: CuakColors.sosFor(context)
+                                .withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: CuakColors.sosFor(context),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
+                  ],
+                ),
                 ),
             ],
           ),

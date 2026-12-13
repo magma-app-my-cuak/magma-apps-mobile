@@ -50,7 +50,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Find My CUAK'), findsOneWidget);
-      expect(find.text('Masuk Mode Preview'), findsOneWidget);
+      expect(find.text('Masuk'), findsOneWidget);
+      expect(find.text('Masuk dengan Google'), findsOneWidget);
+      expect(find.text('Masuk Mode Preview'), findsNothing);
+      expect(find.text('Demo Token BE'), findsNothing);
     }
   });
 }
