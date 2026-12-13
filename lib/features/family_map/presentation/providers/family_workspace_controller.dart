@@ -137,6 +137,7 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
   String? _lastAccessToken;
   bool? _lastOfflinePreview;
   Timer? _sosGpsTimer;
+  final Set<String> _notifiedEventIds = <String>{};
 
   FamilyWorkspaceState _loadFreshLocalState({AuthSession? session}) {
     final now = DateTime.now();
@@ -191,13 +192,13 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
       }
     });
 
-    // Auto-polling adaptif untuk sinkronisasi 2 HP real-time (PRD Section 10.2: 30 dtk normal, 10 dtk saat SOS).
+    // Auto-polling adaptif untuk sinkronisasi 2 HP real-time (15 dtk normal, 8 dtk saat SOS).
     Timer? pollingTimer;
     void schedulePoll() {
       pollingTimer?.cancel();
       if (_disposed) return;
       final hasActiveSos = state.members.any((m) => m.sosActive);
-      final interval = Duration(seconds: hasActiveSos ? 10 : 30);
+      final interval = Duration(seconds: hasActiveSos ? 8 : 15);
       pollingTimer = Timer(interval, () async {
         if (_disposed) return;
         final isOnline = ref.read(offlineSyncControllerProvider).isOnline;
@@ -218,6 +219,7 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
           _authEpoch++;
           _refreshEpoch++;
           _stopSosGpsLoop();
+          _notifiedEventIds.clear();
           _sawAuthSession = false;
           _loggedOutOnce = true;
           _lastAccessToken = null;
@@ -236,6 +238,7 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
         _authEpoch++;
         _refreshEpoch++;
         _stopSosGpsLoop();
+        _notifiedEventIds.clear();
         _loggedOutOnce = false;
         state = _loadFreshLocalState(session: nextSession);
       } else if (nextSession.userId != state.currentUserId ||
@@ -519,6 +522,9 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
                   m.userId: m,
               };
               final prevById = {for (final m in state.members) m.userId: m};
+              final hadPriorSync = state.hasSyncedBackend;
+              final prevTimelineIds = state.timeline.map((e) => e.id).toSet();
+              final selfUserId = authSession?.userId ?? state.currentUserId;
 
               final mergedTimeline = _mergeTimeline(
                 remoteTimeline: remoteTimeline,
@@ -612,16 +618,90 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
               }
 
               // Deteksi SOS baru dari anggota lain di server → bunyikan notifikasi Darurat Keluarga!
+              final notif = ref.read(notificationGatewayProvider);
+              final notifiedSosUsers = <String>{};
               for (final m in mergedMembers) {
                 final wasSos = prevById[m.userId]?.sosActive ?? false;
-                if (m.sosActive && !wasSos) {
+                final isSelf = selfUserId.isNotEmpty && m.userId == selfUserId;
+                if (m.sosActive && !wasSos && !isSelf) {
+                  notifiedSosUsers.add(m.userId);
                   unawaited(
-                    ref.read(notificationGatewayProvider).showSosNotification(
-                          title: '🚨 SOS DARURAT: ${m.displayName}',
-                          body:
-                              '${m.displayName} mengaktifkan SOS di ${m.locationLabel ?? "lokasi terakhir"}. Buka peta segera!',
-                        ),
+                    notif.showSosNotification(
+                      title: '🚨 SOS DARURAT: ${m.displayName}',
+                      body:
+                          '${m.displayName} mengaktifkan SOS di ${m.locationLabel ?? "lokasi terakhir"}. Buka peta segera!',
+                    ),
                   );
+                }
+              }
+
+              // Deteksi event keluarga terbaru (Ping, SAYA AMAN, SOS Selesai) dari anggota lain
+              // agar seluruh anggota grup langsung menerima notifikasi meski FCM server belum aktif.
+              if (hadPriorSync && remoteTimeline != null) {
+                final now = DateTime.now();
+                for (final entry in remoteTimeline) {
+                  if (prevTimelineIds.contains(entry.id) ||
+                      _notifiedEventIds.contains(entry.id)) {
+                    continue;
+                  }
+                  _notifiedEventIds.add(entry.id);
+                  final isSelf = selfUserId.isNotEmpty &&
+                      entry.actorUserId != null &&
+                      entry.actorUserId == selfUserId;
+                  if (isSelf) continue;
+                  if (now.difference(entry.createdAt).abs() >
+                      const Duration(minutes: 15)) {
+                    continue;
+                  }
+                  final actor = (entry.actorName?.trim().isNotEmpty ?? false)
+                      ? entry.actorName!.trim()
+                      : 'Anggota Keluarga';
+                  final desc = entry.description.trim();
+                  switch (entry.type) {
+                    case EmergencyLogType.sosTriggered:
+                      if (entry.actorUserId == null ||
+                          !notifiedSosUsers.contains(entry.actorUserId)) {
+                        unawaited(
+                          notif.showSosNotification(
+                            title: '🚨 SOS DARURAT: $actor',
+                            body: desc.isNotEmpty ? desc : entry.title,
+                          ),
+                        );
+                      }
+                    case EmergencyLogType.familyPing:
+                      unawaited(
+                        notif.showInfoNotification(
+                          title: '🔔 Ping Keluarga: $actor',
+                          body: desc.isNotEmpty
+                              ? desc
+                              : 'Meminta konfirmasi kondisi keselamatan Anda.',
+                        ),
+                      );
+                    case EmergencyLogType.safeCheckIn:
+                      unawaited(
+                        notif.showInfoNotification(
+                          title: '✅ $actor Terkonfirmasi Aman',
+                          body: desc.isNotEmpty ? desc : entry.title,
+                        ),
+                      );
+                    case EmergencyLogType.sosResolved:
+                      unawaited(
+                        notif.showInfoNotification(
+                          title: '✅ Status SOS Selesai: $actor',
+                          body: desc.isNotEmpty
+                              ? desc
+                              : 'Kondisi darurat telah ditandai selesai.',
+                        ),
+                      );
+                    case EmergencyLogType.hazardAlert:
+                    case EmergencyLogType.placeAdded:
+                      break;
+                  }
+                }
+              } else if (remoteTimeline != null) {
+                // Catat ID timeline awal agar riwayat lama tidak memicu spam notifikasi.
+                for (final entry in remoteTimeline) {
+                  _notifiedEventIds.add(entry.id);
                 }
               }
 

@@ -198,4 +198,98 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'HazardFeedPage paginates 10 cards per page without overflow at 320x640 with TextScaler 1.3',
+    (tester) async {
+      setNarrowViewport(tester);
+      final familyRepo = _MockFamilyRepository();
+      final hazardRepo = _MockHazardRepository();
+      final authRepo = _MockAuthRepository();
+      final connectivity = _FakeConnectivityGateway();
+      addTearDown(connectivity.dispose);
+
+      final volcanoes = List.generate(
+        12,
+        (i) => VolcanoInfo(
+          code: 'V$i',
+          name: 'Gunung Uji ${i + 1}',
+          province: 'Jawa Tengah',
+          kabupaten: 'Sleman',
+          lat: -7.54,
+          lng: 110.44,
+          elevationM: 2500,
+          statusLevel: 2,
+          varSummary: 'Ringkasan aktivitas gunung ${i + 1}.',
+          recommendation: 'Waspada radius 3 km.',
+          updatedAtLabel: 'Hari ini 10:00 WIB',
+        ),
+      );
+      final snapshot = HazardSnapshot(
+        volcanoes: volcanoes,
+        earthquakes: const [],
+        groundMovements: const [],
+        fetchedAt: DateTime.now(),
+        sourceMode: HazardSourceMode.backendLive,
+      );
+
+      when(() => familyRepo.loadCachedGroups()).thenReturn([]);
+      when(() => familyRepo.loadCachedMembers()).thenReturn([]);
+      when(() => familyRepo.loadTimeline()).thenReturn([]);
+      when(() => familyRepo.loadSharingMode())
+          .thenReturn(LocationSharingMode.always);
+      when(() => familyRepo.loadPendingQueue()).thenReturn([]);
+      when(() => authRepo.restoreSession()).thenAnswer((_) async => null);
+      when(() => hazardRepo.fetchHazards(useLiveBackend: any(named: 'useLiveBackend')))
+          .thenAnswer((_) async => snapshot);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            familyRepositoryProvider.overrideWithValue(familyRepo),
+            hazardRepositoryProvider.overrideWithValue(hazardRepo),
+            authRepositoryProvider.overrideWithValue(authRepo),
+            connectivityGatewayProvider.overrideWithValue(connectivity),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.3),
+              ),
+              child: child!,
+            ),
+            home: const HazardFeedPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gunung Uji 1'), findsOneWidget);
+      expect(find.text('Gunung Uji 11'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Berikutnya'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Menampilkan 1–10 dari 12 laporan'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      await tester.tap(find.text('Berikutnya'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Gunung Uji 11'), findsOneWidget);
+      expect(find.text('Gunung Uji 12'), findsOneWidget);
+      expect(find.text('Gunung Uji 1'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('2 / 2'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Menampilkan 11–12 dari 12 laporan'), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+    },
+  );
 }

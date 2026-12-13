@@ -8,6 +8,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../app/widgets/app_toast.dart';
 import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/map/cached_tile_provider.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../family_map/domain/entities/family_entities.dart';
 import '../../../family_map/presentation/providers/family_workspace_controller.dart';
@@ -1028,6 +1029,9 @@ class _MapPinPickerDialogState extends ConsumerState<_MapPinPickerDialog> {
                         subdomains: AppConfig.cartoSubdomains,
                         userAgentPackageName: 'id.cuak.find_my_cuak',
                         maxZoom: 19,
+                        tileProvider: CuakCachedTileProvider.create(),
+                        panBuffer: 0,
+                        keepBuffer: 2,
                       ),
                       MarkerLayer(
                         markers: [

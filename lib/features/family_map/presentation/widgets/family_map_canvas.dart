@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/map/cached_tile_provider.dart';
 import '../../../hazard_info/domain/entities/hazard_entities.dart';
 import '../../../preparedness/domain/entities/important_place.dart';
 import '../../domain/entities/family_entities.dart';
@@ -53,15 +54,20 @@ class FamilyMapCanvas extends StatelessWidget {
         onTap: (_, latLng) => onTapMap(latLng),
       ),
       children: [
-        // Basemap CARTO Positron
+        // Basemap CARTO Positron (disk-cached 7 hari agar ringan & hemat kuota)
         TileLayer(
           urlTemplate: AppConfig.cartoPositronTileUrl,
           subdomains: AppConfig.cartoSubdomains,
           userAgentPackageName: 'id.cuak.find_my_cuak',
           maxZoom: 19,
+          tileProvider: CuakCachedTileProvider.create(),
+          panBuffer: 0,
+          keepBuffer: 2,
+          evictErrorTileStrategy:
+              EvictErrorTileStrategy.notVisibleRespectMargin,
         ),
 
-        // Layer WMS langsung dari Badan Geologi / PVMBG ESDM
+        // Layer WMS langsung dari Badan Geologi / PVMBG ESDM (disk-cached)
         for (final spec in kVsiWmsCatalog)
           if (enabledWmsIds.contains(spec.id) && !lowSignalMode)
             TileLayer(
@@ -74,6 +80,11 @@ class FamilyMapCanvas extends StatelessWidget {
                 otherParameters: const {'tiled': 'true'},
               ),
               userAgentPackageName: 'id.cuak.find_my_cuak',
+              tileProvider: CuakCachedTileProvider.create(),
+              panBuffer: 0,
+              keepBuffer: 1,
+              evictErrorTileStrategy:
+                  EvictErrorTileStrategy.notVisibleRespectMargin,
             ),
 
         // Radius visual KRB Gunung Merapi / status >= 3

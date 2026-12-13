@@ -15,8 +15,41 @@ class HazardFeedPage extends ConsumerStatefulWidget {
   ConsumerState<HazardFeedPage> createState() => _HazardFeedPageState();
 }
 
+enum _HazardFeedSection { volcano, earthquake, groundMovement }
+
+class _HazardFeedItem {
+  const _HazardFeedItem({
+    required this.section,
+    required this.card,
+  });
+
+  final _HazardFeedSection section;
+  final Widget card;
+}
+
 class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
+  static const int _pageSize = 10;
+
   bool _onlyRelevant = true;
+  int _currentPage = 0;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _goToPage(int page) {
+    setState(() => _currentPage = page);
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -117,20 +150,117 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
 
           final groundMovements = snapshot.groundMovements;
 
+          final allItems = <_HazardFeedItem>[
+            for (final v in volcanoes)
+              _HazardFeedItem(
+                section: _HazardFeedSection.volcano,
+                card: _VolcanoCard(
+                  volcano: v,
+                  nearestFamilyLabel: nearestMemberName(v.lat, v.lng),
+                  lowSignalMode: workspace.lowSignalMode,
+                ),
+              ),
+            for (final eq in earthquakes)
+              _HazardFeedItem(
+                section: _HazardFeedSection.earthquake,
+                card: _EarthquakeCard(
+                  earthquake: eq,
+                  nearestFamilyLabel: nearestMemberName(eq.lat, eq.lng),
+                ),
+              ),
+            for (final gm in groundMovements)
+              _HazardFeedItem(
+                section: _HazardFeedSection.groundMovement,
+                card: _GroundMovementCard(
+                  item: gm,
+                  nearestFamilyLabel: gm.hasCoordinates
+                      ? nearestMemberName(gm.lat!, gm.lng!)
+                      : null,
+                ),
+              ),
+          ];
+
+          final totalItems = allItems.length;
+          final totalPages =
+              totalItems == 0 ? 1 : (totalItems + _pageSize - 1) ~/ _pageSize;
+          final safePage = _currentPage.clamp(0, totalPages - 1);
+          final startIdx = safePage * _pageSize;
+          final endIdx = (startIdx + _pageSize).clamp(0, totalItems);
+          final pageItems = allItems.sublist(startIdx, endIdx);
+
+          Widget buildSectionHeader(_HazardFeedSection section) {
+            return switch (section) {
+              _HazardFeedSection.volcano => _SectionHeading(
+                  icon: Icons.volcano_rounded,
+                  color: CuakColors.siagaFor(context),
+                  title: 'Gunung Api Aktif (VAR / VEN / VONA)',
+                ),
+              _HazardFeedSection.earthquake => _SectionHeading(
+                  icon: Icons.waves_rounded,
+                  color: CuakColors.warnFor(context),
+                  title: 'Kajian Gempa Bumi & Potensi Tsunami',
+                ),
+              _HazardFeedSection.groundMovement => _SectionHeading(
+                  icon: Icons.terrain_rounded,
+                  color: CuakColors.primaryInkFor(context),
+                  title: 'Tanggapan Gerakan Tanah (Longsor)',
+                ),
+            };
+          }
+
+          final feedWidgets = <Widget>[];
+          if (pageItems.isEmpty) {
+            feedWidgets.addAll([
+              buildSectionHeader(_HazardFeedSection.volcano),
+              const SizedBox(height: 8),
+              const _EmptyHint(
+                'Tidak ada gunung api aktif dalam radius 150 km dari lokasi keluarga.',
+              ),
+              const SizedBox(height: 12),
+              buildSectionHeader(_HazardFeedSection.earthquake),
+              const SizedBox(height: 8),
+              const _EmptyHint(
+                'Tidak ada gempa bumi terbaru dalam radius relevan keluarga.',
+              ),
+            ]);
+          } else {
+            _HazardFeedSection? lastSection;
+            for (final item in pageItems) {
+              if (item.section != lastSection) {
+                if (lastSection != null) {
+                  feedWidgets.add(const SizedBox(height: 12));
+                }
+                feedWidgets.add(buildSectionHeader(item.section));
+                feedWidgets.add(const SizedBox(height: 8));
+                lastSection = item.section;
+              }
+              feedWidgets.add(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: item.card,
+                ),
+              );
+            }
+          }
+
           return RefreshIndicator(
             onRefresh: () =>
                 ref.read(hazardControllerProvider.notifier).refresh(),
             child: ListView(
+              controller: _scrollController,
               padding: EdgeInsets.fromLTRB(
                 16,
                 MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
                 16,
-                28 + MediaQuery.paddingOf(context).bottom,
+                112 + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
                 LiquidGlassSegmentControl<bool>(
                   selectedValue: _onlyRelevant,
-                  onChanged: (val) => setState(() => _onlyRelevant = val),
+                  onChanged: (val) => setState(() {
+                    _onlyRelevant = val;
+                    _currentPage = 0;
+                  }),
                   options: const [
                     LiquidGlassSegmentOption(
                       value: true,
@@ -158,72 +288,79 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-
-                // ================= GUNUNG API =================
-                _SectionHeading(
-                  icon: Icons.volcano_rounded,
-                  color: CuakColors.siagaFor(context),
-                  title: 'Gunung Api Aktif (VAR / VEN / VONA)',
-                ),
-                const SizedBox(height: 8),
-                if (volcanoes.isEmpty)
-                  const _EmptyHint(
-                    'Tidak ada gunung api aktif dalam radius 150 km dari lokasi keluarga.',
-                  )
-                else
-                  ...volcanoes.map(
-                    (v) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _VolcanoCard(
-                        volcano: v,
-                        nearestFamilyLabel: nearestMemberName(v.lat, v.lng),
-                        lowSignalMode: workspace.lowSignalMode,
-                      ),
+                ...feedWidgets,
+                if (totalPages > 1) ...[
+                  const SizedBox(height: 8),
+                  LiquidGlassCard(
+                    variant: LiquidGlassVariant.embossedCard,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Menampilkan ${startIdx + 1}–$endIdx dari $totalItems laporan',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: muted,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: safePage > 0
+                                    ? () => _goToPage(safePage - 1)
+                                    : null,
+                                icon: const Icon(
+                                  Icons.chevron_left_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Sebelumnya',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(
+                                '${safePage + 1} / $totalPages',
+                                style: AppTheme.monoStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: CuakColors.navyInkFor(context),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: safePage < totalPages - 1
+                                    ? () => _goToPage(safePage + 1)
+                                    : null,
+                                iconAlignment: IconAlignment.end,
+                                icon: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text(
+                                  'Berikutnya',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-
-                const SizedBox(height: 12),
-                // ================= GEMPA BUMI & TSUNAMI =================
-                _SectionHeading(
-                  icon: Icons.waves_rounded,
-                  color: CuakColors.warnFor(context),
-                  title: 'Kajian Gempa Bumi & Potensi Tsunami',
-                ),
-                const SizedBox(height: 8),
-                if (earthquakes.isEmpty)
-                  const _EmptyHint(
-                    'Tidak ada gempa bumi terbaru dalam radius relevan keluarga.',
-                  )
-                else
-                  ...earthquakes.map(
-                    (eq) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _EarthquakeCard(
-                        earthquake: eq,
-                        nearestFamilyLabel: nearestMemberName(eq.lat, eq.lng),
-                      ),
-                    ),
-                  ),
-
-                const SizedBox(height: 12),
-                // ================= GERAKAN TANAH =================
-                _SectionHeading(
-                  icon: Icons.terrain_rounded,
-                  color: CuakColors.primaryInkFor(context),
-                  title: 'Tanggapan Gerakan Tanah (Longsor)',
-                ),
-                const SizedBox(height: 8),
-                ...groundMovements.map(
-                  (gm) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _GroundMovementCard(
-                      item: gm,
-                      nearestFamilyLabel: gm.hasCoordinates
-                          ? nearestMemberName(gm.lat!, gm.lng!)
-                          : null,
-                    ),
-                  ),
-                ),
+                ],
               ],
             ),
           );

@@ -19,12 +19,29 @@ concurrency:
 jobs:
   build-and-upload-ios:
     name: Build iOS IPA & Upload to TestFlight
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Select Xcode 26 (iOS 26 SDK)
+        run: |
+          echo "Available Xcode installations:"
+          ls -d /Applications/Xcode*.app || true
+          XCODE_26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_26" ]; then
+            sudo xcode-select -s "$XCODE_26/Contents/Developer"
+          fi
+          xcodebuild -version
+          IOS_SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Active iOS SDK: $IOS_SDK"
+          SDK_MAJOR="${IOS_SDK%%.*}"
+          if [ "$SDK_MAJOR" -lt 26 ]; then
+            echo "::error::iOS SDK $IOS_SDK < 26. App Store Connect mewajibkan Xcode 26 / iOS 26 SDK."
+            exit 1
+          fi
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
