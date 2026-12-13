@@ -73,7 +73,7 @@ jobs:
           IOS_GOOGLE_SERVICE_INFO_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
         run: |
           if [ -n "$IOS_GOOGLE_SERVICE_INFO_BASE64" ]; then
-            echo -n "$IOS_GOOGLE_SERVICE_INFO_BASE64" | tr -d '\r\n ' | base64 --decode -o ios/Runner/GoogleService-Info.plist
+            python3 -c 'import base64, os; data = base64.b64decode("".join(os.environ["IOS_GOOGLE_SERVICE_INFO_BASE64"].split())); open("ios/Runner/GoogleService-Info.plist", "wb").write(data); print(f"Decoded GoogleService-Info.plist: {len(data)} bytes")'
 
             # Register GoogleService-Info.plist in Xcode Runner target resources so it is bundled into Runner.app
             ruby -e '
@@ -122,14 +122,14 @@ jobs:
           IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
-          PP_PATH="$RUNNER_TEMP/build_pp.mobileprovision"
+          export CERTIFICATE_PATH="$RUNNER_TEMP/build_certificate.p12"
+          export PP_PATH="$RUNNER_TEMP/build_pp.mobileprovision"
           PP_PLIST="$RUNNER_TEMP/build_pp.plist"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
 
-          echo -n "$IOS_P12_BASE64" | tr -d '\r\n ' | base64 --decode -o "$CERTIFICATE_PATH"
-          echo -n "$IOS_PROVISIONING_PROFILE_BASE64" | tr -d '\r\n ' | base64 --decode -o "$PP_PATH"
+          python3 -c 'import base64, os; data = base64.b64decode("".join(os.environ["IOS_P12_BASE64"].split())); open(os.environ["CERTIFICATE_PATH"], "wb").write(data); print(f"Decoded .p12: {len(data)} bytes")'
+          python3 -c 'import base64, os; data = base64.b64decode("".join(os.environ["IOS_PROVISIONING_PROFILE_BASE64"].split())); open(os.environ["PP_PATH"], "wb").write(data); print(f"Decoded .mobileprovision: {len(data)} bytes")'
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -240,8 +240,8 @@ jobs:
           APPSTORE_API_PRIVATE_KEY_BASE64: ${{ secrets.APPSTORE_API_PRIVATE_KEY_BASE64 }}
         run: |
           mkdir -p "$HOME/.appstoreconnect/private_keys"
-          KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APPSTORE_API_KEY_ID}.p8"
-          echo -n "$APPSTORE_API_PRIVATE_KEY_BASE64" | tr -d '\r\n ' | base64 --decode -o "$KEY_PATH"
+          export KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APPSTORE_API_KEY_ID}.p8"
+          python3 -c 'import base64, os; data = base64.b64decode("".join(os.environ["APPSTORE_API_PRIVATE_KEY_BASE64"].split())); open(os.environ["KEY_PATH"], "wb").write(data); print(f"Decoded AuthKey .p8: {len(data)} bytes")'
           chmod 600 "$KEY_PATH"
 
           IPA_PATH=$(find build/ios/ipa -name "*.ipa" | head -n 1)
