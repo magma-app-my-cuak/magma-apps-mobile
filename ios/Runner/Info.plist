@@ -45,5 +45,25 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Find My CUAK membutuhkan akses kamera untuk memindai kode QR undangan grup keluarga.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Find My CUAK membutuhkan lokasi Anda untuk memantau jarak terhadap bahaya geologi MAGMA dan berbagi posisi aman ke grup keluarga.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Find My CUAK membutuhkan akses lokasi untuk memperbarui posisi Anda saat mode darurat SOS aktif agar keluarga dapat menemukan Anda.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>https</string>
+		<string>http</string>
+		<string>tel</string>
+		<string>sms</string>
+	</array>
 </dict>
 </plist>
