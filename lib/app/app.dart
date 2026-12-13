@@ -9,13 +9,46 @@ import '../features/hazard_info/presentation/pages/hazard_feed_page.dart';
 import '../features/preparedness/presentation/pages/preparedness_page.dart';
 import 'theme/app_theme.dart';
 import 'widgets/liquid_glass_nav_bar.dart';
+import 'widgets/splash_page.dart';
 
-class FindMyCuakApp extends ConsumerWidget {
-  const FindMyCuakApp({super.key});
+class FindMyCuakApp extends ConsumerStatefulWidget {
+  const FindMyCuakApp({super.key, this.skipSplash = false});
+
+  final bool skipSplash;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FindMyCuakApp> createState() => _FindMyCuakAppState();
+}
+
+class _FindMyCuakAppState extends ConsumerState<FindMyCuakApp> {
+  late bool _splashFinished = widget.skipSplash;
+
+  @override
+  Widget build(BuildContext context) {
     final authAsync = ref.watch(authControllerProvider);
+
+    final Widget activeHome;
+    if (!_splashFinished) {
+      activeHome = SplashPage(
+        key: const ValueKey('splash'),
+        onFinished: () {
+          if (mounted) {
+            setState(() => _splashFinished = true);
+          }
+        },
+      );
+    } else {
+      activeHome = authAsync.when(
+        loading: () => const Scaffold(
+          key: ValueKey('auth-loading'),
+          body: Center(child: CircularProgressIndicator()),
+        ),
+        error: (_, __) => const LoginPage(key: ValueKey('login-error')),
+        data: (session) => session == null
+            ? const LoginPage(key: ValueKey('login'))
+            : const MainShellPage(key: ValueKey('main-shell')),
+      );
+    }
 
     return MaterialApp(
       title: 'Find My CUAK',
@@ -30,13 +63,9 @@ class FindMyCuakApp extends ConsumerWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: authAsync.when(
-        loading: () => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
-        error: (_, __) => const LoginPage(),
-        data: (session) =>
-            session == null ? const LoginPage() : const MainShellPage(),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 350),
+        child: activeHome,
       ),
     );
   }

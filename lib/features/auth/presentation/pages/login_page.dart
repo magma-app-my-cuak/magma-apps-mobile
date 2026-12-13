@@ -164,25 +164,23 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 Row(
                   children: [
                     Container(
-                      width: 48,
-                      height: 48,
+                      width: 52,
+                      height: 52,
+                      padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [CuakColors.primary, CuakColors.primaryStrong],
-                        ),
+                        color: CuakColors.surfaceFor(context),
                         borderRadius: BorderRadius.circular(14),
                         boxShadow: [
                           BoxShadow(
-                            color: CuakColors.primary.withValues(alpha: 0.36),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
+                            color: CuakColors.primary.withValues(alpha: 0.22),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.shield_rounded,
-                        color: Colors.white,
-                        size: 28,
+                      child: Image.asset(
+                        'assets/images/cuak_logo.png',
+                        fit: BoxFit.contain,
                       ),
                     ),
                   const SizedBox(width: 12),
