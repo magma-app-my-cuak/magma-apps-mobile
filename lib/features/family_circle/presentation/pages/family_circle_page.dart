@@ -562,7 +562,7 @@ class FamilyCirclePage extends ConsumerWidget {
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                   ),
                   subtitle: const Text(
-                    'Nonaktifkan overlay WMS & gambar CCTV otomatis, prioritaskan antrean check-in/SOS.',
+                    'Nonaktifkan overlay peta KRB (WMS) & sinkronisasi otomatis berkala agar hemat data, prioritaskan pengiriman SAYA AMAN & SOS.',
                     style: TextStyle(fontSize: 12),
                   ),
                   onChanged: (v) => ref

@@ -157,7 +157,6 @@ class _HazardFeedPageState extends ConsumerState<HazardFeedPage> {
                 card: _VolcanoCard(
                   volcano: v,
                   nearestFamilyLabel: nearestMemberName(v.lat, v.lng),
-                  lowSignalMode: workspace.lowSignalMode,
                 ),
               ),
             for (final eq in earthquakes)
@@ -860,12 +859,10 @@ class _VolcanoCard extends StatelessWidget {
   const _VolcanoCard({
     required this.volcano,
     required this.nearestFamilyLabel,
-    required this.lowSignalMode,
   });
 
   final VolcanoInfo volcano;
   final String? nearestFamilyLabel;
-  final bool lowSignalMode;
 
   @override
   Widget build(BuildContext context) {
@@ -901,9 +898,6 @@ class _VolcanoCard extends StatelessWidget {
         recommendation: volcano.recommendation,
         footerNotes: [
           volcano.updatedAtLabel,
-          lowSignalMode
-              ? '• CCTV nonaktif (Hemat Sinyal)'
-              : '• Visual CCTV: ${volcano.visualImageUrl != null ? "Tersedia" : "Tidak tersedia"}',
         ],
         nearestFamilyLabel: nearestFamilyLabel,
       ),
