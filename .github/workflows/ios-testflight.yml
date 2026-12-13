@@ -61,6 +61,9 @@ jobs:
 
       - name: Install dependencies & run checks
         run: |
+          if [ ! -f .env ]; then
+            touch .env
+          fi
           flutter pub get
           flutter analyze
           flutter test
@@ -70,7 +73,7 @@ jobs:
           IOS_GOOGLE_SERVICE_INFO_BASE64: ${{ secrets.IOS_GOOGLE_SERVICE_INFO_BASE64 }}
         run: |
           if [ -n "$IOS_GOOGLE_SERVICE_INFO_BASE64" ]; then
-            echo -n "$IOS_GOOGLE_SERVICE_INFO_BASE64" | base64 --decode -o ios/Runner/GoogleService-Info.plist
+            echo -n "$IOS_GOOGLE_SERVICE_INFO_BASE64" | tr -d '\r\n ' | base64 --decode -o ios/Runner/GoogleService-Info.plist
 
             # Register GoogleService-Info.plist in Xcode Runner target resources so it is bundled into Runner.app
             ruby -e '
@@ -99,6 +102,9 @@ jobs:
             FB_APP_ID=$(/usr/libexec/PlistBuddy -c "Print :GOOGLE_APP_ID" ios/Runner/GoogleService-Info.plist 2>/dev/null || true)
             FB_SENDER_ID=$(/usr/libexec/PlistBuddy -c "Print :GCM_SENDER_ID" ios/Runner/GoogleService-Info.plist 2>/dev/null || true)
             FB_PROJECT_ID=$(/usr/libexec/PlistBuddy -c "Print :PROJECT_ID" ios/Runner/GoogleService-Info.plist 2>/dev/null || true)
+            if [ -n "$FB_API_KEY" ]; then
+              echo "::add-mask::$FB_API_KEY"
+            fi
             {
               echo "FIREBASE_API_KEY=$FB_API_KEY"
               echo "FIREBASE_APP_ID=$FB_APP_ID"
@@ -122,13 +128,25 @@ jobs:
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
 
-          echo -n "$IOS_P12_BASE64" | base64 --decode -o "$CERTIFICATE_PATH"
-          echo -n "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode -o "$PP_PATH"
+          echo -n "$IOS_P12_BASE64" | tr -d '\r\n ' | base64 --decode -o "$CERTIFICATE_PATH"
+          echo -n "$IOS_PROVISIONING_PROFILE_BASE64" | tr -d '\r\n ' | base64 --decode -o "$PP_PATH"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERTIFICATE_PATH" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          if ! security import "$CERTIFICATE_PATH" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"; then
+            echo "Direct import failed (OpenSSL 3 PBES2 .p12); converting to legacy PKCS12 for macOS Keychain..."
+            OPENSSL_BIN="/opt/homebrew/opt/openssl@3/bin/openssl"
+            if [ ! -x "$OPENSSL_BIN" ]; then
+              brew install openssl@3
+            fi
+            PEM_TEMP="$RUNNER_TEMP/build_cert_bundle.pem"
+            LEGACY_P12="$RUNNER_TEMP/build_certificate_legacy.p12"
+            "$OPENSSL_BIN" pkcs12 -in "$CERTIFICATE_PATH" -passin "env:IOS_P12_PASSWORD" -nodes -out "$PEM_TEMP"
+            "$OPENSSL_BIN" pkcs12 -legacy -export -in "$PEM_TEMP" -out "$LEGACY_P12" -passout "env:IOS_P12_PASSWORD"
+            security import "$LEGACY_P12" -P "$IOS_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            rm -f "$PEM_TEMP" "$LEGACY_P12"
+          fi
           security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychain -d user -s "$KEYCHAIN_PATH" login.keychain-db
 
@@ -223,7 +241,7 @@ jobs:
         run: |
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APPSTORE_API_KEY_ID}.p8"
-          echo -n "$APPSTORE_API_PRIVATE_KEY_BASE64" | base64 --decode -o "$KEY_PATH"
+          echo -n "$APPSTORE_API_PRIVATE_KEY_BASE64" | tr -d '\r\n ' | base64 --decode -o "$KEY_PATH"
           chmod 600 "$KEY_PATH"
 
           IPA_PATH=$(find build/ios/ipa -name "*.ipa" | head -n 1)
@@ -248,4 +266,4 @@ jobs:
             rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
           fi
           rm -rf "$HOME/.appstoreconnect/private_keys"
-          rm -f ios/Runner/GoogleService-Info.plist "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision" "$RUNNER_TEMP/build_pp.plist" "$RUNNER_TEMP/ExportOptions.plist"
+          rm -f ios/Runner/GoogleService-Info.plist "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_certificate_legacy.p12" "$RUNNER_TEMP/build_cert_bundle.pem" "$RUNNER_TEMP/build_pp.mobileprovision" "$RUNNER_TEMP/build_pp.plist" "$RUNNER_TEMP/ExportOptions.plist"
