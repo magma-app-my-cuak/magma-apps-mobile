@@ -79,7 +79,7 @@ void main() {
     await checkSnackBar(
       label: 'Safe Dark SnackBar',
       backgroundColor: CuakColors.safe,
-      textStyle: const TextStyle(color: Colors.white),
+      textStyle: const TextStyle(color: CuakColors.safeOnColor),
       expectedBackground: CuakColors.safe,
     );
     await checkSnackBar(

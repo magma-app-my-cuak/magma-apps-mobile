@@ -8,6 +8,7 @@ import '../features/family_map/presentation/pages/family_map_page.dart';
 import '../features/hazard_info/presentation/pages/hazard_feed_page.dart';
 import '../features/preparedness/presentation/pages/preparedness_page.dart';
 import 'theme/app_theme.dart';
+import 'widgets/liquid_glass_nav_bar.dart';
 
 class FindMyCuakApp extends ConsumerWidget {
   const FindMyCuakApp({super.key});
@@ -61,29 +62,30 @@ class _MainShellPageState extends State<MainShellPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       body: IndexedStack(index: _tabIndex, children: _pages),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: LiquidGlassNavBar(
         selectedIndex: _tabIndex,
         onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
         destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.map_outlined),
-            selectedIcon: Icon(Icons.map_rounded),
+          LiquidGlassNavDestination(
+            icon: Icons.map_outlined,
+            selectedIcon: Icons.map_rounded,
             label: 'Beranda',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.warning_amber_outlined),
-            selectedIcon: Icon(Icons.warning_amber_rounded),
+          LiquidGlassNavDestination(
+            icon: Icons.warning_amber_outlined,
+            selectedIcon: Icons.warning_amber_rounded,
             label: 'Bencana',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.health_and_safety_outlined),
-            selectedIcon: Icon(Icons.health_and_safety_rounded),
+          LiquidGlassNavDestination(
+            icon: Icons.health_and_safety_outlined,
+            selectedIcon: Icons.health_and_safety_rounded,
             label: 'Siaga',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.groups_outlined),
-            selectedIcon: Icon(Icons.groups_rounded),
+          LiquidGlassNavDestination(
+            icon: Icons.groups_outlined,
+            selectedIcon: Icons.groups_rounded,
             label: 'Keluarga',
           ),
         ],

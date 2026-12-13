@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/app_toast.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../hazard_info/presentation/providers/hazard_provider.dart';
@@ -49,16 +50,13 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
         .read(familyWorkspaceControllerProvider.notifier)
         .sendSafeCheckIn();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(msg, style: const TextStyle(color: Colors.white)),
-        backgroundColor: CuakColors.safe,
-        action: SnackBarAction(
-          label: 'Tambah Pesan',
-          textColor: Colors.white,
-          onPressed: _showQuickMessageDialog,
-        ),
-      ),
+    showAppToast(
+      context,
+      message: msg,
+      icon: Icons.verified_user_rounded,
+      accentColor: CuakColors.safeInk,
+      actionLabel: 'Tambah Pesan',
+      onAction: _showQuickMessageDialog,
     );
   }
 
@@ -66,6 +64,7 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => const QuickCheckinMessageSheet(),
     );
     if (result != null && result.isNotEmpty) {
@@ -73,7 +72,12 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
           .read(familyWorkspaceControllerProvider.notifier)
           .sendSafeCheckIn(message: result);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+        showAppToast(
+          context,
+          message: msg,
+          icon: Icons.verified_user_rounded,
+          accentColor: CuakColors.safeInk,
+        );
       }
     }
   }
@@ -141,11 +145,11 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
           .read(familyWorkspaceControllerProvider.notifier)
           .triggerSos();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(msg, style: const TextStyle(color: Colors.white)),
-            backgroundColor: CuakColors.sos,
-          ),
+        showAppToast(
+          context,
+          message: msg,
+          icon: Icons.sos_rounded,
+          accentColor: CuakColors.sos,
         );
       }
     }
@@ -156,6 +160,7 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
     setState(() => _inspectedPoint = point);
     showModalBottomSheet<void>(
       context: context,
+      backgroundColor: Colors.transparent,
       builder: (_) => MapPointInspectSheet(point: point),
     );
   }
@@ -163,6 +168,7 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
   void _showLayerSheet() {
     showModalBottomSheet<void>(
       context: context,
+      backgroundColor: Colors.transparent,
       builder: (_) => MapLayersSheet(
         showVolcanoes: _showVolcanoes,
         showEarthquakes: _showEarthquakes,
@@ -236,6 +242,13 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
                 .read(familyWorkspaceControllerProvider.notifier)
                 .selectGroup(id);
           },
+        ),
+        FamilyActionSheet(
+          sortedMembers: sortedMembers,
+          respondedSafeCount: workspace.respondedSafeCount,
+          isCoordinator: workspace.activeGroup?.isCoordinator ?? false,
+          onSafeCheckIn: _handleSafeCheckIn,
+          onTriggerSos: _confirmAndTriggerSos,
           onOpenLayers: _showLayerSheet,
           onUpdateGps: () async {
             final msg = await ref
@@ -247,28 +260,25 @@ class _FamilyMapPageState extends ConsumerState<FamilyMapPage> {
               _flyTo(me.lat!, me.lng!, zoom: 13.5);
             }
             if (context.mounted) {
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text(msg)));
+              showAppToast(
+                context,
+                message: msg,
+                icon: Icons.my_location_rounded,
+                accentColor: CuakColors.primaryStrong,
+              );
             }
           },
-        ),
-        FamilyActionSheet(
-          sortedMembers: sortedMembers,
-          respondedSafeCount: workspace.respondedSafeCount,
-          isCoordinator: workspace.activeGroup?.isCoordinator ?? false,
-          onSafeCheckIn: _handleSafeCheckIn,
-          onTriggerSos: _confirmAndTriggerSos,
           onSendPing: () async {
             await ref
                 .read(familyWorkspaceControllerProvider.notifier)
                 .sendFamilyPing();
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
+              showAppToast(
+                context,
+                message:
                     'Ping Keluarga dikirim — menunggu konfirmasi seluruh anggota.',
-                  ),
-                ),
+                icon: Icons.campaign_rounded,
+                accentColor: CuakColors.primaryStrong,
               );
             }
           },

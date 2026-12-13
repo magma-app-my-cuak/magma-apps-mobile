@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../app/di/repository_providers.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/app_toast.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../geohazard/domain/entities/geohazard_assessment.dart';
 import '../../../preparedness/domain/entities/important_place.dart';
 import '../../../preparedness/presentation/providers/places_controller.dart';
@@ -51,10 +53,15 @@ class _MapPointInspectSheetState extends ConsumerState<MapPointInspectSheet> {
     final muted = CuakColors.mutedFor(context);
     final assessment = _assessment;
 
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-        child: Column(
+    return LiquidGlassBox(
+      variant: LiquidGlassVariant.panel,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -111,12 +118,12 @@ class _MapPointInspectSheetState extends ConsumerState<MapPointInspectSheet> {
                       );
                   if (context.mounted) {
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
+                    showAppToast(
+                      context,
+                      message:
                           'Titik Kumpul "${saved.label}" disimpan (${saved.validationStatus.label}).',
-                        ),
-                      ),
+                      icon: Icons.flag_rounded,
+                      accentColor: CuakColors.safeInk,
                     );
                   }
                 },
@@ -131,6 +138,8 @@ class _MapPointInspectSheetState extends ConsumerState<MapPointInspectSheet> {
               ),
             ],
           ],
+        ),
+      ),
         ),
       ),
     );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../app/theme/app_theme.dart';
+import '../../../../app/widgets/app_toast.dart';
+import '../../../../app/widgets/liquid_glass_box.dart';
 import '../../../../core/utils/geo_utils.dart';
 import '../../../geohazard/domain/entities/geohazard_assessment.dart';
 import '../../../hazard_info/presentation/providers/hazard_provider.dart';
@@ -27,14 +29,13 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
         .refreshMemberGeohazard(widget.memberId, forceRefresh: true);
     if (!mounted) return;
     setState(() => _checkingMagma = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          res != null
-              ? 'Analisis MAGMA diperbarui: ${res.humanSummary}'
-              : 'Belum dapat menghubungi API MAGMA. Menampilkan data terakhir.',
-        ),
-      ),
+    showAppToast(
+      context,
+      message: res != null
+          ? 'Analisis MAGMA diperbarui: ${res.humanSummary}'
+          : 'Belum dapat menghubungi API MAGMA. Menampilkan data terakhir.',
+      icon: res != null ? Icons.analytics_rounded : Icons.cloud_off_rounded,
+      accentColor: res != null ? CuakColors.primaryStrong : CuakColors.warn,
     );
   }
 
@@ -123,15 +124,15 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
       maxChildSize: 0.92,
       expand: false,
       builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-          ),
-          child: ListView(
-            controller: scrollController,
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-            children: [
+        return LiquidGlassBox(
+          variant: LiquidGlassVariant.panel,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: Material(
+            type: MaterialType.transparency,
+            child: ListView(
+              controller: scrollController,
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              children: [
               Center(
                 child: Container(
                   width: 40,
@@ -147,12 +148,15 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                 children: [
                   CircleAvatar(
                     radius: 26,
-                    backgroundColor:
-                        MemberStatusBadge.foregroundFor(member.displayStatus),
+                    backgroundColor: MemberStatusBadge.avatarBackgroundFor(
+                      member.displayStatus,
+                    ),
                     child: Text(
                       member.initials,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: MemberStatusBadge.avatarForegroundFor(
+                          member.displayStatus,
+                        ),
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
                       ),
@@ -206,7 +210,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                 FilledButton.icon(
                   style: FilledButton.styleFrom(
                     backgroundColor: CuakColors.safe,
-                    foregroundColor: Colors.white,
+                    foregroundColor: CuakColors.safeOnColor,
                   ),
                   onPressed: () async {
                     final msg = await ref
@@ -214,8 +218,12 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                         .resolveSosForMember(member.userId);
                     if (context.mounted) {
                       Navigator.pop(context);
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text(msg)));
+                      showAppToast(
+                        context,
+                        message: msg,
+                        icon: Icons.verified_user_rounded,
+                        accentColor: CuakColors.safeInk,
+                      );
                     }
                   },
                   icon: const Icon(Icons.check_circle_outline_rounded),
@@ -373,6 +381,7 @@ class _MemberDetailSheetState extends ConsumerState<MemberDetailSheet> {
                 ],
               ),
             ],
+          ),
           ),
         );
       },

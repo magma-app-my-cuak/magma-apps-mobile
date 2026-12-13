@@ -23,11 +23,21 @@ class MemberStatusBadge extends StatelessWidget {
       MemberDisplayStatus.attention =>
         isDark ? CuakColors.darkWarn : CuakColors.warn,
       MemberDisplayStatus.safe =>
-        isDark ? CuakColors.darkSafe : CuakColors.safe,
+        isDark ? CuakColors.darkSafe : CuakColors.safeInk,
       MemberDisplayStatus.offline =>
         isDark ? CuakColors.darkOffline : CuakColors.offline,
     };
   }
+
+  static Color avatarBackgroundFor(MemberDisplayStatus status) =>
+      status == MemberDisplayStatus.safe
+          ? CuakColors.safe
+          : foregroundFor(status);
+
+  static Color avatarForegroundFor(MemberDisplayStatus status) =>
+      status == MemberDisplayStatus.safe
+          ? CuakColors.safeOnColor
+          : Colors.white;
 
   static Color backgroundFor(
     MemberDisplayStatus status, {
