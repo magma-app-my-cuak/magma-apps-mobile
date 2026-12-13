@@ -1296,7 +1296,10 @@ class FamilyWorkspaceController extends Notifier<FamilyWorkspaceState> {
     return result.fold((_) => null, (assessment) {
       final updatedMembers = state.members.map((m) {
         if (m.userId == memberId) {
-          return m.copyWith(geohazard: assessment);
+          return m.copyWith(
+            geohazard: assessment,
+            locationLabel: assessment.areaLabel,
+          );
         }
         return m;
       }).toList();

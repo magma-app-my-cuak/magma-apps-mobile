@@ -13,13 +13,28 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
   GeohazardRepositoryImpl({
     required Dio magmaPublicDio,
     required LocalCacheService localCache,
+    Dio? reverseGeocodeDio,
   })  : _dio = magmaPublicDio,
-        _cache = localCache;
+        _cache = localCache,
+        _reverseGeocodeDio = reverseGeocodeDio ??
+            Dio(
+              BaseOptions(
+                baseUrl: 'https://nominatim.openstreetmap.org',
+                connectTimeout: const Duration(seconds: 4),
+                receiveTimeout: const Duration(seconds: 4),
+                headers: const {
+                  'Accept': 'application/json',
+                  'User-Agent': 'FindMyCUAK/1.0 (https://dolpin-fourthree.bccdev.id)',
+                },
+              ),
+            );
 
   final Dio _dio;
   final LocalCacheService _cache;
+  final Dio _reverseGeocodeDio;
 
-  static const _cacheKey = 'cuak_geohazard_cache';
+  // v2 membatalkan cache lama dari API VSI yang polygon kab_kota-nya sempat meleset.
+  static const _cacheKey = 'cuak_geohazard_cache_v2';
 
   @override
   Future<Either<Failure, GeohazardAssessment>> checkLocation({
@@ -56,10 +71,14 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
     }
 
     try {
-      final response = await _dio.get<Map<String, dynamic>>(
+      final magmaFuture = _dio.get<Map<String, dynamic>>(
         ApiEndpoints.geohazardMyLocation,
         queryParameters: {'lat': lat, 'lng': lng},
       );
+      final reverseFuture = _reverseGeocode(lat: lat, lng: lng);
+
+      final response = await magmaFuture;
+      final accurateRegion = await reverseFuture;
 
       final root = response.data;
       final data = root?['data'] is Map<String, dynamic>
@@ -72,7 +91,13 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
         );
       }
 
-      final assessment = _parseMagmaMyLocation(lat, lng, data);
+      final assessment = _parseMagmaMyLocation(
+        lat,
+        lng,
+        data,
+        accurateKabKota: accurateRegion?.kabKota,
+        accurateProvinsi: accurateRegion?.provinsi,
+      );
       cacheMap[coordKey] = assessment.toJson();
       await _cache.writeJson(_cacheKey, cacheMap);
       return Right(assessment);
@@ -94,11 +119,73 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
     }
   }
 
+  /// Reverse geocoding akurat lewat OpenStreetMap Nominatim karena polygon
+  /// `kab_kota` pada endpoint VSI ESDM kadang bergeser antar-kabupaten.
+  Future<({String? kabKota, String? provinsi})?> _reverseGeocode({
+    required double lat,
+    required double lng,
+  }) async {
+    try {
+      final res = await _reverseGeocodeDio.get<Map<String, dynamic>>(
+        '/reverse',
+        queryParameters: {
+          'format': 'jsonv2',
+          'lat': lat,
+          'lon': lng,
+          'zoom': 14,
+          'accept-language': 'id',
+        },
+      );
+      final address = res.data?['address'];
+      if (address is! Map) return null;
+
+      String? pickFirst(List<String> keys) {
+        for (final key in keys) {
+          final raw = address[key]?.toString().trim();
+          if (raw != null && raw.isNotEmpty) return raw;
+        }
+        return null;
+      }
+
+      final subArea = pickFirst([
+        'city_district',
+        'district',
+        'suburb',
+        'village',
+        'town',
+      ]);
+      final cityOrRegency = pickFirst([
+        'city',
+        'county',
+        'municipality',
+        'regency',
+      ]);
+      final province = pickFirst(['state', 'region']);
+
+      String? kabKota;
+      if (subArea != null &&
+          cityOrRegency != null &&
+          subArea.toLowerCase() != cityOrRegency.toLowerCase()) {
+        kabKota = '$subArea, $cityOrRegency';
+      } else {
+        kabKota = cityOrRegency ?? subArea;
+      }
+
+      if (kabKota == null && province == null) return null;
+      return (kabKota: kabKota, provinsi: province);
+    } catch (_) {
+      // Best-effort: bila Nominatim gagal/timeout, jatuh kembali ke data VSI.
+      return null;
+    }
+  }
+
   GeohazardAssessment _parseMagmaMyLocation(
     double lat,
     double lng,
-    Map<String, dynamic> data,
-  ) {
+    Map<String, dynamic> data, {
+    String? accurateKabKota,
+    String? accurateProvinsi,
+  }) {
     final volcano = data['volcano'] is Map ? data['volcano'] as Map : null;
     final advisory = data['volcano_advisory'] is Map
         ? data['volcano_advisory'] as Map
@@ -113,8 +200,8 @@ class GeohazardRepositoryImpl implements GeohazardRepository {
       lat: lat,
       lng: lng,
       checkedAt: DateTime.now(),
-      provinsi: data['provinsi']?.toString(),
-      kabKota: data['kab_kota']?.toString(),
+      provinsi: accurateProvinsi ?? data['provinsi']?.toString(),
+      kabKota: accurateKabKota ?? data['kab_kota']?.toString(),
       volcanoKrbName: volcano?['namobj']?.toString(),
       volcanoKrbLevel: _toInt(volcano?['indga']),
       volcanoKrbRemark: volcano?['remark']?.toString(),
