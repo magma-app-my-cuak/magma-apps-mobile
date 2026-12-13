@@ -51,7 +51,9 @@ class CuakNotificationChannels {
     'cuak_general_info',
     'Informasi Keluarga',
     description: 'Notifikasi check-in aman, ping keluarga, dan pembaruan status.',
-    importance: Importance.defaultImportance,
+    importance: Importance.high,
+    playSound: true,
+    enableVibration: true,
   );
 }
 
@@ -162,13 +164,18 @@ class NotificationService implements NotificationGateway {
         criticalAlert: true,
       );
 
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-
-      _fcmToken = await messaging.getToken();
-      if (kDebugMode && _fcmToken != null) {
-        debugPrint('[FCM] Device token siap (${_fcmToken!.length} chars)');
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        await messaging.setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
       }
 
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+      // Pasang listener terlebih dahulu agar tetap aktif meski token APNs iOS
+      // belum selesai diterima saat detik pertama cold start.
       messaging.onTokenRefresh.listen((newToken) {
         _fcmToken = newToken;
         if (newToken.trim().isNotEmpty) {
@@ -178,6 +185,13 @@ class NotificationService implements NotificationGateway {
 
       // Tampilkan push notification saat aplikasi sedang terbuka (foreground)
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        // Di iOS, jika payload memiliki `notification` block, sistem sudah
+        // menampilkannya lewat setForegroundNotificationPresentationOptions.
+        final isIosNativeBanner = !kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.iOS &&
+            message.notification != null;
+        if (isIosNativeBanner) return;
+
         final title = message.notification?.title ??
             message.data['title']?.toString() ??
             'Find My CUAK';
@@ -215,10 +229,50 @@ class NotificationService implements NotificationGateway {
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
         _tapController.add(NotificationTapPayload.fromDataMap(message.data));
       });
+
+      // Ambil token FCM tanpa memblokir startup (terutama menunggu APNs di iOS).
+      unawaited(_fetchFcmTokenSafely(emitOnSuccess: true));
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[FCM] Setup dilewati: $e');
       }
+    }
+  }
+
+  Future<String?> _fetchFcmTokenSafely({bool emitOnSuccess = false}) async {
+    if (!FirebaseBootstrap.isReady) return null;
+    try {
+      final messaging = FirebaseMessaging.instance;
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        String? apnsToken = await messaging.getAPNSToken();
+        for (var i = 0; apnsToken == null && i < 12; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+          apnsToken = await messaging.getAPNSToken();
+        }
+        if (apnsToken == null) {
+          if (kDebugMode) {
+            debugPrint('[FCM] APNs token belum tersedia di iOS.');
+          }
+          return _fcmToken;
+        }
+      }
+      final token = await messaging.getToken();
+      if (token != null && token.trim().isNotEmpty) {
+        final changed = _fcmToken != token;
+        _fcmToken = token;
+        if (kDebugMode) {
+          debugPrint('[FCM] Device token siap (${token.length} chars)');
+        }
+        if (emitOnSuccess && changed) {
+          _tokenRefreshController.add(token);
+        }
+      }
+      return _fcmToken;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[FCM] Gagal mengambil token: $e');
+      }
+      return _fcmToken;
     }
   }
 
@@ -252,15 +306,7 @@ class NotificationService implements NotificationGateway {
   }
 
   @override
-  Future<String?> refreshFcmToken() async {
-    if (!FirebaseBootstrap.isReady) return null;
-    try {
-      _fcmToken = await FirebaseMessaging.instance.getToken();
-      return _fcmToken;
-    } catch (_) {
-      return _fcmToken;
-    }
-  }
+  Future<String?> refreshFcmToken() => _fetchFcmTokenSafely();
 
   @override
   Future<void> showSosNotification({
@@ -285,6 +331,8 @@ class NotificationService implements NotificationGateway {
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
+          presentBanner: true,
+          presentList: true,
           presentBadge: true,
           presentSound: true,
         ),
@@ -315,6 +363,8 @@ class NotificationService implements NotificationGateway {
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
+          presentBanner: true,
+          presentList: true,
           presentSound: true,
         ),
       ),
@@ -338,11 +388,13 @@ class NotificationService implements NotificationGateway {
           CuakNotificationChannels.generalInfo.id,
           CuakNotificationChannels.generalInfo.name,
           channelDescription: CuakNotificationChannels.generalInfo.description,
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
+          importance: Importance.high,
+          priority: Priority.high,
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
+          presentBanner: true,
+          presentList: true,
           presentSound: true,
         ),
       ),
